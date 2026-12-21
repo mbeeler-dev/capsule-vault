@@ -108,6 +108,7 @@
       <button class="pbtn" data-v="chars" data-scr="col" aria-pressed="false">COMPLETION</button>
       <button class="pbtn" data-v="hist" data-scr="col" aria-pressed="false">SOLD<em id="cHist"></em></button>
       <button class="pbtn" data-v="money" data-scr="col" aria-pressed="false">SPENDING</button>
+      <button class="pbtn" data-v="time" data-scr="col" aria-pressed="false">TIMELINE</button>
       <button class="pbtn" data-v="deal" data-scr="disc" aria-pressed="false" id="tDeal">DEALS<em id="cDeal"></em></button>
       <button class="pbtn" data-v="soon" data-scr="disc" aria-pressed="false">COMING<em id="cSoon"></em></button>
       <button class="pbtn" data-v="pre" data-scr="disc" aria-pressed="false">PREORDERS<em id="cPre"></em></button>
@@ -188,6 +189,15 @@
     <div class="pacts"><button class="pbtn" id="tSave">SAVE TRADE</button><button class="pbtn gold" id="tDone">MARK TRADE COMPLETED</button><button class="pbtn" id="tClear">CLEAR</button></div>
     <p class="note">Values start from the latest price you logged (or the launch price) and you can type your own. Value isn't everything: a trade is good if you're happy with what you get.</p>
     <h3 class="sec bhd">TRADE HISTORY</h3><ul class="mini" id="tHist"></ul>
+  </div>
+  <div id="vTime" class="hide">
+    <div class="f tf">
+      <select id="tmY" class="inp" aria-label="Year"></select>
+      <select id="tmT" class="inp" aria-label="Event type"><option value="">All events</option><option value="buy">Acquired</option><option value="sold">Sold</option><option value="traded">Traded</option><option value="trade">Trades</option><option value="pre">Preorders</option><option value="mile">Milestones</option><option value="done">Completed sets</option><option value="photo">With photos</option></select>
+      <select id="tmM" class="inp" aria-label="Maker"></select>
+      <input id="tmC" class="inp" type="search" placeholder="Character, e.g. Vegeta" aria-label="Character">
+    </div>
+    <ol class="tline" id="tmList"></ol>
   </div>
   <div id="vMoney" class="hide"><div class="hgrid" id="mGrid"></div></div>
   <div id="vAi" class="hide">
@@ -289,6 +299,11 @@
     <div class="dcfg" id="dashCfg"></div>
     <label class="fl" style="margin-top:10px">Collection goal (number of figures)<input id="goalIn" class="inp" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 100"></label>
   </div>
+  <div class="win pcard2">
+    <h3 class="sec">SHARE &amp; PRINT</h3>
+    <p class="note" style="margin:0 0 10px">Make a recap graphic, print box labels, or print an inventory for your records.</p>
+    <div class="pacts" style="margin:0"><button class="pbtn gold" id="wrBtn">VAULT WRAPPED</button><button class="pbtn" id="qrBtn">QR LABELS</button><button class="pbtn" id="repBtn">INVENTORY REPORT</button></div>
+  </div>
   <h3 class="sec bhd">COLLECTION TOOLS</h3>
   <div class="ft">
     <div class="win">
@@ -385,6 +400,7 @@
       <button class="pbtn" id="eFav" aria-pressed="false" title="Mark as a grail">★ GRAIL</button>
       <button class="pbtn" id="eCmp" aria-pressed="false">COMPARE</button>
       <button class="pbtn" id="eShare">SHARE</button>
+      <button class="pbtn" id="eQr">QR LABEL</button>
       <a class="pbtn" id="eL" target="_blank" rel="noopener">FIND LISTINGS</a>
       <a class="pbtn" id="eB" target="_blank" rel="noopener">SOLD LISTINGS</a>
     </div>
@@ -435,9 +451,13 @@
       <label class="fl">Stored in<input id="eSpot" class="inp" maxlength="80" placeholder="e.g. Shelf 2, box in closet"></label>
       <label class="fl">Figure condition<select id="eCond" class="inp"><option value="">—</option><option>Sealed / MISB</option><option>Opened, complete</option><option>Loose</option><option>Missing parts</option></select></label>
       <label class="fl">Packaging<select id="ePack" class="inp"><option value="">—</option><option>Sealed</option><option>Mint box</option><option>Shelf wear</option><option>Damaged box</option><option>No box</option></select></label>
+      <label class="fl">Receipt / order #<input id="eRcpt" class="inp" maxlength="60" placeholder="e.g. eBay order 12-3456"></label>
       <label class="fl sold">Sold / traded for ($)<input id="eSoldFor" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
       <label class="fl sold">Sold / traded on<input id="eSoldOn" class="inp" type="date"></label>
     </div>
+    <h3 class="sec dsec">YOUR RATING <em class="note">(private)</em></h3>
+    <div class="rates" id="eRate"></div>
+    <label class="fl" style="margin-top:8px">Your review<textarea id="eReview" class="inp" rows="2" maxlength="2000" placeholder="What you like, what you'd change..."></textarea></label>
     <h3 class="sec dsec">CONDITION CHECK</h3>
     <div class="defs" id="eDef"></div>
     <h3 class="sec dsec">ACCESSORY CHECKLIST</h3>
@@ -457,6 +477,22 @@
     </div>
   </div>
 </div>
+
+<div class="scrim" id="wrap" role="dialog" aria-modal="true" aria-labelledby="wrT">
+  <div class="win sheet wsheet">
+    <div class="shd"><h2 id="wrT">VAULT WRAPPED</h2><button class="x" id="wrX" aria-label="Close">X</button></div>
+    <div class="grid2 wrctl">
+      <label class="fl">Period<select id="wrP" class="inp"></select></label>
+      <label class="fl">Size<select id="wrS" class="inp"><option value="1080x1350">Post (1080×1350)</option><option value="1080x1920">Story (1080×1920)</option><option value="1080x1080">Square (1080×1080)</option></select></label>
+      <label class="chk"><input type="checkbox" id="wrM"> Hide money</label>
+    </div>
+    <div class="wrprev"><canvas id="wrC" width="1080" height="1350" aria-label="Vault Wrapped graphic"></canvas></div>
+    <div class="pacts"><button class="pbtn gold" id="wrDl">DOWNLOAD IMAGE</button><button class="pbtn" id="wrSh">SHARE</button></div>
+    <p class="note" id="wrNote"></p>
+  </div>
+</div>
+
+<div id="printArea" aria-hidden="true"></div>
 
 <div class="zoom" id="zoom" role="dialog" aria-modal="true" aria-label="Photo"><img id="zoomI" alt=""><button class="x" id="zoomX" aria-label="Close photo">X</button></div>
 

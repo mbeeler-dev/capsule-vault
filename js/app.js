@@ -4,6 +4,7 @@ import { RAW } from './catalog.js';
 import { TP } from './thirdparty.js';
 import { OTHER, CHL_OTHER } from './lines.js';
 import { IMAGES } from './catalog-images.js';
+import qrcode from './vendor/qrcode.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, AI_ENABLED } from './config.js';
 
 // Supabase client (accounts, database, photo storage). null = local-only mode.
@@ -44,7 +45,7 @@ const stars=n=>n?'★'.repeat(n)+'☆'.repeat(4-n):'';
 const okId=v=>typeof v==='string'&&/^[0-9a-f-]{36}\/[\w.-]{1,80}$/.test(v);
 const photoUrl=p=>sb?sb.storage.from('photos').getPublicUrl(p).data.publicUrl:'';
 const fresh=()=>({items:{},custom:[]});
-const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(o.photoPref==='catalog')s.photoPref='catalog';if(Array.isArray(o.trades))s.trades=o.trades.filter(t=>t&&typeof t.id==='string').slice(-200);if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal),budget:num(o.dash.budget)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
+const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(o.photoPref==='catalog')s.photoPref='catalog';if(o.scanned)s.scanned=1;if(typeof o.backedUp==='string')s.backedUp=o.backedUp.slice(0,10);if(Array.isArray(o.trades))s.trades=o.trades.filter(t=>t&&typeof t.id==='string').slice(-200);if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal),budget:num(o.dash.budget)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
 let state=fresh();
 try{const r=localStorage.getItem(KEY);if(r)state=norm(JSON.parse(r))}catch(e){}
 let view='all',year=null,cur=null,ref=null,assets=null,writing=false,again=false,saveT=null;
@@ -287,6 +288,7 @@ function achievements(L){
     ['dream','DREAM LIST','Put 10 figures on your wishlist',L.filter(x=>it(x.id).s==='want').length,10],
     ['indie','INDIE SPIRIT','Own a 3rd party figure',owned.filter(x=>x.tp).length,1],
     ['brands','BRAND HOPPER','Own 3rd party figures from 3 different makers',new Set(owned.filter(x=>x.tp).map(x=>x.br)).size,3],
+    ...moreBadges(L,owned),
     ['deal','DEAL SPOTTER','Catch a wishlist figure at your target',L.filter(isDeal).length,1]
   ].map(([id,name,desc,cur,goal,isMoney])=>({id,name,desc,cur:Math.min(cur,goal),goal,isMoney,got:cur>=goal}));
 }
@@ -350,13 +352,13 @@ function render(){
   }
   if(scr==='home')home(L);
   if(scr==='prof'){badges(L,A);dashCfgUI()}
-  const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',tv2=view==='trade',yv=view==='money',panel=sv||av||cv||mv||tv2||yv;
-  $('vTrade').classList.toggle('hide',!tv2);$('vMoney').classList.toggle('hide',!yv);
+  const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',tv2=view==='trade',yv=view==='money',tmv=view==='time',panel=sv||av||cv||mv||tv2||yv||tmv;
+  $('vTrade').classList.toggle('hide',!tv2);$('vMoney').classList.toggle('hide',!yv);$('vTime').classList.toggle('hide',!tmv);
   $('list').classList.toggle('hide',panel);$('vShelf').classList.toggle('hide',!sv);$('vAi').classList.toggle('hide',!av);$('vChars').classList.toggle('hide',!cv);$('vCmp').classList.toggle('hide',!mv);$('fbox').classList.toggle('hide',panel);
   $('bulk').classList.toggle('hide',!selMode||panel||!br);
   const tv=view==='tp';$('tpNote').classList.toggle('hide',!tv);$('fb').classList.toggle('hide',!tv);$('ft').classList.toggle('hide',tv);
   
-  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else if(cv)badges(L,A);else if(mv)cmpView();else if(tv2)tradeView();else if(yv)moneyView(L);else list(L)}
+  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else if(cv)badges(L,A);else if(mv)cmpView();else if(tv2)tradeView();else if(yv)moneyView(L);else if(tmv)timeView();else list(L)}
   checkBadges(A);
 }
 function setView(v){view=v;render()}
@@ -419,6 +421,7 @@ function chart(){
 }
 const ro=new ResizeObserver(chart);ro.observe($('eFig'));
 
+const RATE=[['sculpt','Sculpt'],['art','Articulation'],['paint','Paint quality'],['acc','Accessories'],['vfm','Value for money'],['all','Overall']];
 const DEF=[['paint','Paint defects'],['scratch','Scratches'],['loose','Loose joints'],['broken','Broken joints'],['missing','Missing parts'],['yellow','Yellowing / discoloration']];
 const ACCST={inc:'Included',miss:'Missing',dmg:'Damaged',repl:'Replaced',cust:'Custom'};
 const CONDS=['Sealed / MISB','Opened, complete','Loose','Missing parts'];
@@ -492,7 +495,9 @@ function fill(){
   const setv=(id,val)=>{const el=$(id);if(document.activeElement!==el)el.value=val??''};
   setv('ePaid',i.paid);setv('eShipc',i.shipc);setv('eFees',i.fees);setv('eVal',i.val);setv('eMsrp',i.msrp);$('eMsrp').placeholder=x.rt?String(x.rt):'';
   setv('eTarget',i.target);setv('eDate',i.date);setv('eShop',i.shop);setv('eSpot',i.spot);$('eCond').value=i.cond||'';$('ePack').value=i.pack||'';
-  setv('eSoldFor',i.soldFor);setv('eSoldOn',i.soldOn);setv('eMods',i.mods);setv('eNotes',i.notes);
+  setv('eSoldFor',i.soldFor);setv('eSoldOn',i.soldOn);setv('eMods',i.mods);setv('eNotes',i.notes);setv('eRcpt',i.rcpt);setv('eReview',i.review);
+  const rt=i.rate&&typeof i.rate==='object'?i.rate:{},rv=Object.values(rt).filter(n=>n>0);
+  $('eRate').innerHTML=RATE.map(([k,l])=>`<div class="rrow"><span>${esc(l)}</span><span class="rst" role="group" aria-label="${esc(l)} rating">${[1,2,3,4,5].map(n=>`<button data-rt="${k}:${n}" aria-label="${n} of 5" aria-pressed="${(rt[k]||0)>=n}">★</button>`).join('')}</span></div>`).join('')+(rv.length?`<p class="note">Average ${(rv.reduce((a,b)=>a+b,0)/rv.length).toFixed(1)} of 5 · only you can see this.</p>`:'');
   $('eHist').innerHTML=h.map((q,k)=>`<li><span>${esc(q[0])}${q[2]?' · '+esc(q[2]):''}</span><span>${esc(money2(q[1]))} <button data-k="${k}" aria-label="Remove entry">✕</button></span></li>`).reverse().join('');
   const df=new Set(Array.isArray(i.def)?i.def:[]);
   $('eDef').innerHTML=DEF.map(([k,l])=>`<label class="chk"><input type="checkbox" data-def="${k}"${df.has(k)?' checked':''}> ${esc(l)}</label>`).join('');
@@ -555,12 +560,12 @@ $('eCop').addEventListener('change',e=>{const el=e.target.closest('[data-cp]');i
   const val=f==='p'?num(el.value):f==='n'?el.value.trim().slice(0,200):el.value;if(val==null||val==='')delete c[k][f];else c[k][f]=val;upd(cur,{copies:c});fill()});
 $('eCop').addEventListener('click',e=>{const b=e.target.closest('[data-cprm]');if(!b)return;snap('Copy removed');const c=(it(cur).copies||[]).slice();c.splice(+b.dataset.cprm,1);upd(cur,{copies:c});fill()});
 $('eShelves').addEventListener('change',e=>{const c=e.target.closest('[data-shelf]');if(!c)return;const z=(state.shelves||[]).find(q=>q.id===c.dataset.shelf);if(!z)return;z.ids=c.checked?[...new Set([...z.ids,cur])]:z.ids.filter(q=>q!==cur);persist()});
-[['eShipc','shipc',num],['eFees','fees',num],['eSoldFor','soldFor',num],['eSoldOn','soldOn',v=>v||null],['ePack','pack',v=>v||null],['eMods','mods',v=>v.trim().slice(0,200)||null],['eShop','shop',v=>v.trim().slice(0,80)||null],['eSpot','spot',v=>v.trim().slice(0,80)||null],['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&!it(cur).s)upd(cur,{s:'own'});fill()}));
+[['eRcpt','rcpt',v=>v.trim().slice(0,60)||null],['eReview','review',v=>v.trim().slice(0,2000)||null],['eShipc','shipc',num],['eFees','fees',num],['eSoldFor','soldFor',num],['eSoldOn','soldOn',v=>v||null],['ePack','pack',v=>v||null],['eMods','mods',v=>v.trim().slice(0,200)||null],['eShop','shop',v=>v.trim().slice(0,80)||null],['eSpot','spot',v=>v.trim().slice(0,80)||null],['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&!it(cur).s)upd(cur,{s:'own'});fill()}));
 $('eLogB').addEventListener('click',()=>{const v=num($('eLog').value);if(v==null)return $('eLog').focus();snap('Logged '+money2(v));const h=(it(cur).hist||[]).slice(),src=$('eLogSrc').value.trim().slice(0,40);h.push(src?[today(),v,src]:[today(),v]);upd(cur,{hist:h.slice(-60),val:v});$('eLog').value='';fill()});
 $('eHist').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;snap('Price entry deleted');const h=(it(cur).hist||[]).slice();h.splice(+b.dataset.k,1);upd(cur,{hist:h});fill()});
 $('eDone').addEventListener('click',close);$('eX').addEventListener('click',close);
 $('scrim').addEventListener('click',e=>{if(e.target===$('scrim'))close()});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('zoom').classList.contains('show'))return closeZoom();if(cur)close();else{closeWish();$('auth').classList.remove('show')}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('zoom').classList.contains('show'))return closeZoom();if($('wrap').classList.contains('show'))return $('wrap').classList.remove('show');if(cur)close();else{closeWish();$('auth').classList.remove('show')}});
 $('eDel').addEventListener('click',()=>{snap('Entry deleted');state.custom=state.custom.filter(c=>c.id!==cur);delete state.items[cur];persist();close()});
 
 // Photos go to Supabase Storage under the user's own folder (the storage rule only allows that folder).
@@ -594,7 +599,7 @@ $('eRm').addEventListener('click',()=>{
 });
 
 $('nAdd').addEventListener('click',()=>{const n=$('nName').value.trim().slice(0,140);if(!n)return $('nName').focus();const c={id:'c'+Date.now().toString(36),n,d:$('nDate').value||''};state.custom.push(c);$('nName').value='';$('nDate').value='';persist();render();open(c.id)});
-$('bCopy').addEventListener('click',async()=>{const t=JSON.stringify({app:'capsule-vault',v:1,...state});try{await navigator.clipboard.writeText(t);$('bMsg').textContent='Copied.'}catch(e){$('rTxt').value=t;$('bMsg').textContent='Copy blocked here. The backup is in the Load box; select and copy it.'}});
+$('bCopy').addEventListener('click',async()=>{const t=JSON.stringify({app:'capsule-vault',v:1,...state});try{await navigator.clipboard.writeText(t);$('bMsg').textContent='Copied.';state.backedUp=today();persist()}catch(e){$('rTxt').value=t;$('bMsg').textContent='Copy blocked here. The backup is in the Load box; select and copy it.'}});
 $('rGo').addEventListener('click',()=>{try{const o=JSON.parse($('rTxt').value);if(!o||typeof o.items!=='object')throw 0;snap('Backup loaded');state=norm(o);persist();render();$('rMsg').textContent='Backup loaded.';$('rTxt').value=''}catch(e){$('rMsg').textContent="That doesn't look like a Capsule Vault backup."}});
 
 /* ---------- AI Lab ----------
@@ -1082,6 +1087,122 @@ $('iMap').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   for(const o of out)upd(o.x.id,o.pt);
   toast('IMPORT DONE',out.length+' figures');imp=null;impUI();render()});
 
+/* ---------- More achievements (no spending pressure: most reward organizing and care) ---------- */
+function relDone(L){ // released official figures per character, all owned → that set is complete
+  const cat=L.filter(x=>x.t!=='C'&&!x.tp&&!(x.d>NOW));let n=0;
+  for(const [,f] of ALLCHARS){const a=cat.filter(x=>f(x.n));if(a.length>=2&&a.every(has))n++}return n}
+function seriesDone(L){const cat=L.filter(x=>x.t!=='C'&&!x.tp&&!(x.d>NOW)),by={};for(const x of cat)(by[x.s]=by[x.s]||[]).push(x);return Object.values(by).filter(a=>a.length>=2&&a.every(has)).length}
+function moreBadges(L,owned){
+  const accDone=owned.some(x=>{const a=it(x.id).acc;return Array.isArray(a)&&a.length&&a.every(q=>q[1]==='inc'||q[1]==='repl'||q[1]==='cust')});
+  const first=owned.map(x=>it(x.id).date||it(x.id).added).filter(Boolean).sort()[0];
+  const anniv=first&&Date.now()-Date.parse(first)>=365*864e5?1:0;
+  const org=owned.length>=5&&owned.every(x=>it(x.id).spot)?1:0;
+  return [
+    ['scan','FIRST SCAN','Identify a figure with Capsule Scan',state.scanned?1:0,1],
+    ['char','CHARACTER COMPLETE','Own every released figure of one character',relDone(L),1],
+    ['saga','SERIES COMPLETE','Own every released figure in one series',seriesDone(L),1],
+    ['acc','ALL PARTS ACCOUNTED','Finish an accessory checklist',accDone?1:0,1],
+    ['shelf','SHELF BUILDER','Put a figure on a custom shelf',(state.shelves||[]).some(z=>z.ids.length)?1:0,1],
+    ['trade','TRADER','Complete a trade',(state.trades||[]).filter(t=>t.done).length?1:0,1],
+    ['org','FULLY ORGANIZED','Set a storage spot for every figure you own (5 or more)',org,1],
+    ['backup','SAFE KEEPING','Download a backup of your vault',state.backedUp?1:0,1],
+    ['grail','GRAIL ACQUIRED','Own a figure you marked as a grail',owned.some(x=>it(x.id).fav)?1:0,1],
+    ['anniv','ONE YEAR IN','Collect for a year (from your first purchase date)',anniv,1]
+  ];
+}
+
+/* ---------- Ratings ---------- */
+$('eRate').addEventListener('click',e=>{const b=e.target.closest('[data-rt]');if(!b)return;const [k,n]=b.dataset.rt.split(':');const r=Object.assign({},it(cur).rate||{});r[k]=r[k]===+n?0:+n;if(!r[k])delete r[k];upd(cur,{rate:Object.keys(r).length?r:null});fill()});
+
+/* ---------- Printing: QR labels and inventory report ---------- */
+const figLink=id=>SITE+'#fig-'+encodeURIComponent(id);
+function qrSvg(text){const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:3,margin:0,scalable:true})}
+function printNow(html,cls){const a=$('printArea');a.className=cls;a.innerHTML=html;document.body.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('printing');a.innerHTML=''},400)},60)}
+const label=x=>{const i=it(x.id);return `<div class="lbl1">${qrSvg(figLink(x.id))}<div><b>${esc(x.n)}</b><span>${esc(x.tp?x.br:SER[x.s]||'')} · ${esc(fd(x.d))}</span>${i.spot?`<span>Stored in: ${esc(i.spot)}</span>`:''}<span class="lid">${esc(x.id)}</span></div></div>`};
+$('eQr').addEventListener('click',()=>{const x=byId(cur);if(x)printNow(`<h1>Capsule Vault label</h1><div class="lbls">${label(x)}</div><p class="pnote">Scanning opens this figure's page. Only the catalog details are public; your prices and notes stay on your own devices and account.</p>`,'p-lbl')});
+$('qrBtn').addEventListener('click',()=>{const o=all().filter(has);if(!o.length)return toast('QR LABELS','Mark some figures as owned first');printNow(`<h1>Capsule Vault labels · ${o.length} figures</h1><div class="lbls">${o.map(label).join('')}</div><p class="pnote">Each code opens that figure's page. Only catalog details are public.</p>`,'p-lbl')});
+$('repBtn').addEventListener('click',()=>{
+  const o=all().filter(has).sort((a,b)=>a.n.localeCompare(b.n));if(!o.length)return toast('INVENTORY','Mark some figures as owned first');
+  let tc=0,tv=0;const rows=o.map(x=>{const i=it(x.id),c=cost(i),v=worth(x);tc+=c;tv+=v;const ph=okId(i.photo)?photoUrl(i.photo):catImg(x)?catImg(x).t:'';const cat=IMAGES[x.id]||{};
+    return `<tr><td class="pimg">${ph?`<img src="${esc(ph)}" alt="">`:''}</td><td><b>${esc(x.n)}</b><br><small>${esc(x.id)}${cat.pid?' · '+esc(cat.pid):''}${cat.jan||i.bar?' · '+esc(cat.jan||i.bar):''}</small></td><td>${esc(x.tp?x.br:x.t==='C'?'Your entry':'Bandai Spirits')}</td><td>${esc(i.date||'')}</td><td class="r">${c?esc(money2(c)):''}</td><td class="r">${v?esc(money2(v)):''}</td><td>${esc([i.cond,i.pack].filter(Boolean).join(' / '))}</td><td class="r">${nCopies(i)}</td><td>${esc(i.spot||'')}</td><td>${esc(i.rcpt||'')}</td></tr>`}).join('');
+  printNow(`<h1>Collection inventory</h1><p class="pnote"><b>Personal inventory record, not a certified appraisal.</b> Values are the owner's own logged prices (or purchase cost where none was logged), not professional valuations. Generated ${esc(fdd(today()))} from Capsule Vault.</p>
+  <table class="rep"><thead><tr><th></th><th>Figure</th><th>Maker</th><th>Bought</th><th class="r">Cost</th><th class="r">Recorded value</th><th>Condition</th><th class="r">Copies</th><th>Stored in</th><th>Receipt</th></tr></thead><tbody>${rows}</tbody>
+  <tfoot><tr><td></td><td colspan="3"><b>${o.length} figures</b></td><td class="r"><b>${esc(money2(tc))}</b></td><td class="r"><b>${esc(money2(tv))}</b></td><td colspan="4"></td></tr></tfoot></table>`,'p-rep');
+});
+
+/* ---------- Collection timeline (only dates you recorded) ---------- */
+function events(){
+  const ev=[],own=[];
+  for(const x of all()){const i=it(x.id),ph=okId(i.photo);
+    const d=i.date||i.added;if(d&&(i.s&&i.s!=='want'&&i.s!=='pre')){ev.push({d,t:'buy',x,txt:i.viaTrade?'Got in a trade':'Added to your vault'+(cost(i)&&!i.viaTrade?' · '+money2((i.paid||0)+(i.shipc||0)+(i.fees||0)):''),ph});own.push([d,x])}
+    for(const c of (Array.isArray(i.copies)?i.copies:[]))if(c.d)ev.push({d:c.d,t:'buy',x,txt:'Another copy'+(+c.p?' · '+money2(+c.p):''),ph});
+    if(i.s==='sold'&&i.soldOn)ev.push({d:i.soldOn,t:'sold',x,txt:'Sold'+(i.soldFor!=null?' for '+money2(i.soldFor):''),ph});
+    if(i.s==='traded'&&i.soldOn)ev.push({d:i.soldOn,t:'traded',x,txt:'Traded away',ph});
+    if((i.s==='pre'||i.s==='ship')&&i.preOn)ev.push({d:i.preOn,t:'pre',x,txt:'Preordered'+(x.d?' · releases '+fd(x.d):''),ph})}
+  for(const t of (state.trades||[]))if(t.done)ev.push({d:t.d,t:'trade',txt:`Trade: ${t.give.length} out, ${t.get.length} in`});
+  own.sort((a,b)=>a[0].localeCompare(b[0]));for(const n of [1,10,25,50,100,250,500])if(own[n-1])ev.push({d:own[n-1][0],t:'mile',txt:n===1?'Your first figure':`Figure #${n} in your vault`,x:own[n-1][1]});
+  const cat=all().filter(x=>x.t!=='C'&&!x.tp&&!(x.d>NOW));
+  for(const [nm,f] of ALLCHARS){const a=cat.filter(x=>f(x.n));if(a.length<2||!a.every(has))continue;const ds=a.map(x=>it(x.id).date||it(x.id).added);if(ds.every(Boolean))ev.push({d:ds.sort().pop(),t:'done',txt:`Completed ${nm} (${a.length} figures)`})}
+  return ev.sort((a,b)=>b.d.localeCompare(a.d));
+}
+function timeView(){
+  const ev=events(),ys=[...new Set(ev.map(e=>e.d.slice(0,4)))].sort().reverse(),mk=[...new Set(ev.filter(e=>e.x).map(e=>e.x.tp?e.x.br:'Bandai Spirits'))].sort();
+  const keep=(id,opts,first)=>{const v=$(id).value;$(id).innerHTML=`<option value="">${first}</option>`+opts.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')};
+  keep('tmY',ys,'All years');keep('tmM',mk,'All makers');
+  const y=$('tmY').value,t=$('tmT').value,m=$('tmM').value,c=$('tmC').value.trim().toLowerCase();
+  const r=ev.filter(e=>(!y||e.d.startsWith(y))&&(!t||(t==='photo'?e.ph:e.t===t))&&(!m||(e.x&&(e.x.tp?e.x.br:'Bandai Spirits')===m))&&(!c||(e.x&&(e.x.n+' '+(e.x.ch||'')).toLowerCase().includes(c))||(!e.x&&e.txt.toLowerCase().includes(c))));
+  const IC={buy:'＋',sold:'$',traded:'⇄',trade:'⇄',pre:'⏳',mile:'★',done:'✓'};
+  $('tmList').innerHTML=r.length?r.slice(0,300).map(e=>`<li class="tev t-${e.t}"><span class="tdot">${IC[e.t]||'•'}</span><span class="tdate">${esc(fdd(e.d))}</span>${e.x?`<button class="mrow" data-open="${esc(e.x.id)}"><span class="th">${thumb(e.x,it(e.x.id))}</span><span class="mt"><span class="nm">${esc(e.x.n)}</span><span class="meta">${esc(e.txt)}</span></span></button>`:`<b class="tx">${esc(e.txt)}</b>`}</li>`).join(''):`<li class="mempty">${ev.length?'Nothing matches those filters.':'Your timeline fills in from the dates you record: "Bought on", sale dates, completed trades and preorders.'}</li>`;
+}
+['tmY','tmT','tmM'].forEach(k=>$(k).addEventListener('change',timeView));$('tmC').addEventListener('input',timeView);
+
+/* ---------- Vault Wrapped ---------- */
+function periods(){const n=new Date(),y=n.getFullYear(),m=n.getMonth(),pad=v=>String(v).padStart(2,'0');const mk=(yy,mm)=>`${yy}-${pad(mm+1)}`;const lm=m?[y,m-1]:[y-1,11];
+  return [['month',`This month (${MON[m]} ${y})`,mk(y,m)+'-01',mk(y,m)+'-31'],['lastm',`Last month (${MON[lm[1]]} ${lm[0]})`,mk(lm[0],lm[1])+'-01',mk(lm[0],lm[1])+'-31'],['year',`This year (${y})`,y+'-01-01',y+'-12-31'],['lasty',`Last year (${y-1})`,(y-1)+'-01-01',(y-1)+'-12-31'],['all','All time','0000','9999']]}
+function wrapData(p){
+  const [, label, a, b]=p,inP=d=>d&&d>=a&&d<=b+'~';
+  const got=all().filter(x=>{const i=it(x.id);return i.s&&i.s!=='want'&&i.s!=='pre'&&inP(i.date||i.added)});
+  const spent=purchases().filter(q=>!q.pre&&inP(q.d)).reduce((s2,q)=>s2+q.amt,0);
+  const cnt=(arr,f)=>{const o={};for(const x of arr){const k=f(x);if(k)o[k]=(o[k]||0)+1}return Object.entries(o).sort((q,w)=>w[1]-q[1])[0]};
+  const fav=cnt(got,charKey),mk=cnt(got,x=>x.tp?x.br:x.t==='C'?null:'Bandai Spirits'),gr=got.filter(x=>it(x.id).fav);
+  const ownAt=d=>all().filter(x=>{const i=it(x.id),dd=i.date||i.added;return dd&&dd<=d+'~'&&(i.s&&i.s!=='want'&&i.s!=='pre')&&!(GONE.has(i.s)&&i.soldOn&&i.soldOn<=d)}).length;
+  const startN=a==='0000'?0:ownAt(new Date(Date.parse(a)-864e5).toISOString().slice(0,10)),endN=ownAt(b>today()?today():b);
+  const top=got.filter(x=>valOf(x)!=null).sort((q,w)=>valOf(w)-valOf(q))[0];
+  const done=events().filter(e=>e.t==='done'&&inP(e.d)).length;
+  const pics=got.filter(x=>okId(it(x.id).photo)||catImg(x)).slice(0,3);
+  return {label,got,spent,fav,mk,gr,startN,endN,top,done,pics};
+}
+const loadImg=src=>new Promise(r=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>r(im);im.onerror=()=>r(null);im.src=src;setTimeout(()=>r(null),6000)});
+async function drawWrap(){
+  const p=periods().find(q=>q[0]===$('wrP').value)||periods()[0],d=wrapData(p),hide=$('wrM').checked;
+  const [W,H]=$('wrS').value.split('x').map(Number),c=$('wrC');c.width=W;c.height=H;const g=c.getContext('2d');
+  const cs=getComputedStyle(document.documentElement),acc=(cs.getPropertyValue('--acc')||'#ff8a1c').trim()||'#ff8a1c';
+  g.fillStyle='#0a0a0c';g.fillRect(0,0,W,H);
+  const rg=g.createRadialGradient(W*.85,H*.08,10,W*.85,H*.08,W*.9);rg.addColorStop(0,acc+'55');rg.addColorStop(1,'#0a0a0c00');g.fillStyle=rg;g.fillRect(0,0,W,H);
+  try{await document.fonts.load('800 64px Inter')}catch(e){}
+  const F=(w,sz)=>`${w} ${sz}px Inter, system-ui, sans-serif`;let y=H<1200?110:150;
+  g.fillStyle=acc;g.font=F(800,34);g.fillText('CAPSULE VAULT',80,y);g.fillStyle='#f5f5f7';g.font=F(800,H<1200?76:92);g.fillText('Vault Wrapped',80,y+=H<1200?90:110);
+  g.fillStyle='#8e8e9a';g.font=F(500,38);g.fillText(d.label,80,y+=60);
+  y+=H<1200?60:130;g.fillStyle='#f5f5f7';g.font=F(800,H<1200?140:190);g.fillText(String(d.got.length),80,y+=H<1200?120:150);
+  g.font=F(600,40);g.fillStyle='#8e8e9a';g.fillText(d.got.length===1?'figure added':'figures added',80,y+=56);
+  const rows=[['Collection',`${d.startN} → ${d.endN} figures`],d.fav&&['Most collected',`${d.fav[0]} (${d.fav[1]})`],!hide&&d.spent?['Spent',money(d.spent)]:null,!hide&&d.top?['Most valuable',`${d.top.n.slice(0,26)}${d.top.n.length>26?'…':''} · ${money(valOf(d.top))}`]:d.top?['Standout',d.top.n.slice(0,34)]:null,d.gr.length?['Grails acquired',String(d.gr.length)]:null,d.done?['Sets completed',String(d.done)]:null,d.mk&&['Top maker',d.mk[0]]].filter(Boolean);
+  y+=H<1200?40:80;const rowH=H<1200?86:110;for(const [k,v] of rows){if(y+rowH>H-120)break;g.fillStyle='#8e8e9a';g.font=F(500,30);g.fillText(k.toUpperCase(),80,y);g.fillStyle='#f5f5f7';g.font=F(700,42);g.fillText(v,80,y+48);y+=rowH}
+  if(d.pics.length&&y<H-330){const sz=Math.min(260,(W-160-40)/3),py=Math.min(H-sz-150,y+20);let px=80;
+    for(const x of d.pics){const i=it(x.id),src=okId(i.photo)?photoUrl(i.photo):catImg(x).f;const im=await loadImg(src);g.fillStyle='#1b1b21';g.beginPath();g.roundRect?g.roundRect(px,py,sz,sz,24):g.rect(px,py,sz,sz);g.fill();
+      if(im){g.save();g.beginPath();g.roundRect?g.roundRect(px,py,sz,sz,24):g.rect(px,py,sz,sz);g.clip();const k=Math.min(sz/im.width,sz/im.height);g.drawImage(im,px+(sz-im.width*k)/2,py+(sz-im.height*k)/2,im.width*k,im.height*k);g.restore()}px+=sz+20}}
+  g.fillStyle='#8e8e9a';g.font=F(500,30);g.fillText('getcapsulevault.com',80,H-80);
+  $('wrNote').textContent=d.got.length?'Made from the dates and prices you recorded.':'No figures with a purchase date in this period yet. Add "Bought on" dates to fill it in.';
+}
+$('wrBtn').addEventListener('click',()=>{const v=$('wrP').value;$('wrP').innerHTML=periods().map(p=>`<option value="${p[0]}">${esc(p[1])}</option>`).join('');$('wrP').value=v||'year';$('wrap').classList.add('show');drawWrap()});
+['wrP','wrS','wrM'].forEach(k=>$(k).addEventListener('change',drawWrap));
+$('wrX').addEventListener('click',()=>$('wrap').classList.remove('show'));
+$('wrap').addEventListener('click',e=>{if(e.target===$('wrap'))$('wrap').classList.remove('show')});
+const wrBlob=()=>new Promise(r=>{try{$('wrC').toBlob(r,'image/png')}catch(e){r(null)}});
+$('wrDl').addEventListener('click',async()=>{const b=await wrBlob();if(!b){$('wrNote').textContent="This image can't be saved because a photo blocked it. Try again without that photo.";return}const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`vault-wrapped-${$('wrP').value}.png`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)});
+$('wrSh').addEventListener('click',async()=>{const b=await wrBlob();if(!b)return;const f=new File([b],'vault-wrapped.png',{type:'image/png'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'My Vault Wrapped'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  $('wrNote').textContent="Sharing images isn't supported in this browser, so use DOWNLOAD IMAGE instead."});
+
 /* List or grid view for the collection */
 let grid=false;try{grid=localStorage.getItem('capsule-vault-grid')==='1'}catch(e){}
 function gridUI(){$('list').classList.toggle('grid',grid);$('vw').textContent=grid?'LIST':'GRID'}
@@ -1123,6 +1244,7 @@ function snSearch(){
 $('snQ').addEventListener('input',snSearch);
 $('snRes').addEventListener('click',async e=>{
   const b=e.target.closest('[data-sn]');if(!b)return;const id=b.dataset.sn;
+  state.scanned=1;
   if(snBar){upd(id,{bar:snBar});toast('BARCODE LINKED',snBar);snBar=null;$('snBarMsg').textContent='';}
   if(snBlob&&assets){
     b.querySelector('.mv').textContent='SAVING...';
