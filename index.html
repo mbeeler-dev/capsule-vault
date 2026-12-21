@@ -115,6 +115,7 @@
       <button class="pbtn" data-v="swap" data-scr="disc" aria-pressed="false">FOR SALE / TRADE<em id="cSwap"></em></button>
       <button class="pbtn" data-v="cmp" data-scr="disc" aria-pressed="false">COMPARE<em id="cCmp"></em></button>
       <button class="pbtn" data-v="trade" data-scr="disc" aria-pressed="false">TRADE CALCULATOR</button>
+      <button class="pbtn" data-v="kit" data-scr="disc" aria-pressed="false">KITBASH LAB<em id="cKit"></em></button>
       <button class="pbtn" data-v="ai" data-scr="scan" aria-pressed="false">AI LAB</button>
       <button class="pbtn gold" id="wBtn" data-scr="disc">★ MAKE A WISH</button>
     </div>
@@ -198,6 +199,23 @@
       <input id="tmC" class="inp" type="search" placeholder="Character, e.g. Vegeta" aria-label="Character">
     </div>
     <ol class="tline" id="tmList"></ol>
+  </div>
+  <div id="vKit" class="hide">
+    <div class="win kitform">
+      <h3 class="sec">RECORD A COMPATIBILITY TEST</h3>
+      <p class="note" style="margin-top:0">Only log what you've actually tried. Untested stays untested.</p>
+      <div class="grid2">
+        <label class="fl">Part from<input id="kA" class="inp" list="kList" placeholder="Figure, e.g. Perfect Cell"></label>
+        <label class="fl">Fits on<input id="kB" class="inp" list="kList" placeholder="Figure or accessory"></label>
+        <label class="fl">Part<select id="kP" class="inp"><option>Head</option><option>Body</option><option>Neck peg</option><option>Hands</option><option>Faceplate</option><option>Hair piece</option><option>Effect piece</option><option>Display stand</option><option>3rd party accessory</option><option>Other</option></select></label>
+        <label class="fl">Result<select id="kS" class="inp"><option value="yes">Confirmed compatible</option><option value="mod">Compatible with modification</option><option value="no">Not compatible</option><option value="untested">Untested</option></select></label>
+      </div>
+      <label class="fl" style="margin-top:8px">Notes and evidence<input id="kN" class="inp" maxlength="300" placeholder="e.g. Needs a 4mm peg; photo on my Instagram"></label>
+      <div class="pacts"><button class="pbtn gold" id="kAdd">SAVE TEST</button></div>
+      <datalist id="kList"></datalist>
+    </div>
+    <input id="kQ" class="inp" type="search" placeholder="Filter by figure or part" aria-label="Filter tests" style="margin:12px 0">
+    <ul class="kits" id="kitList"></ul>
   </div>
   <div id="vMoney" class="hide"><div class="hgrid" id="mGrid"></div></div>
   <div id="vAi" class="hide">
@@ -304,6 +322,11 @@
     <p class="note" style="margin:0 0 10px">Make a recap graphic, print box labels, or print an inventory for your records.</p>
     <div class="pacts" style="margin:0"><button class="pbtn gold" id="wrBtn">VAULT WRAPPED</button><button class="pbtn" id="qrBtn">QR LABELS</button><button class="pbtn" id="repBtn">INVENTORY REPORT</button></div>
   </div>
+  <div class="win pcard2 hide" id="admBox">
+    <h3 class="sec">CORRECTIONS INBOX (ADMIN)</h3>
+    <div class="pacts" style="margin:0 0 8px"><button class="pbtn" id="admLoad">LOAD SUGGESTIONS</button></div>
+    <ul class="kits" id="admList"></ul>
+  </div>
   <h3 class="sec bhd">COLLECTION TOOLS</h3>
   <div class="ft">
     <div class="win">
@@ -354,7 +377,8 @@
 <div class="scrim" id="wish" role="dialog" aria-modal="true" aria-labelledby="wTitle">
   <div class="win sheet wsheet">
     <div class="shd"><h2 id="wTitle">★ MAKE A WISH</h2><button class="x" id="wX" aria-label="Close">X</button></div>
-    <p class="wsub">Set your budget and the vault picks your next figure from your wishlist. Deals get extra luck.</p>
+    <p class="wsub">Pick what you're after and the vault suggests your next figure from your own records.</p>
+    <label class="fl" style="margin-bottom:8px">Mode<select id="wMode" class="inp"><option value="wish">Prioritize my wishlist</option><option value="deal">Find a recorded deal</option><option value="grail">Find a grail</option><option value="char">Complete a character</option><option value="series">Complete a series</option><option value="trans">A form I'm missing</option><option value="budget">Anything within budget</option></select></label>
     <div class="logr"><input id="wBud" class="inp" type="number" inputmode="decimal" min="0" step="1" placeholder="Budget, e.g. 80" aria-label="Budget in dollars"><button class="pbtn gold" id="wGo">GRANT</button></div>
     <div id="wRes" class="wres"></div>
   </div>
@@ -401,6 +425,7 @@
       <button class="pbtn" id="eCmp" aria-pressed="false">COMPARE</button>
       <button class="pbtn" id="eShare">SHARE</button>
       <button class="pbtn" id="eQr">QR LABEL</button>
+      <button class="pbtn" id="eFix">SUGGEST A CORRECTION</button>
       <a class="pbtn" id="eL" target="_blank" rel="noopener">FIND LISTINGS</a>
       <a class="pbtn" id="eB" target="_blank" rel="noopener">SOLD LISTINGS</a>
     </div>
@@ -438,6 +463,32 @@
       <button class="pbtn gold" id="eLogB">LOG</button>
     </div>
     <ol class="hist" id="eHist"></ol>
+    <div id="ePre" class="win dbox hide">
+      <h3 class="sec">PREORDER</h3>
+      <div class="grid2">
+        <label class="fl">Preordered on<input id="ePreOn" class="inp" type="date"></label>
+        <label class="fl">Payment deadline<input id="ePreDue" class="inp" type="date"></label>
+        <label class="fl">Deposit paid ($)<input id="eDep" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label class="fl">Balance due ($)<input id="eBal" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label class="fl">Expected delivery<input id="eEta" class="inp" type="date"></label>
+        <label class="fl">Tracking number<input id="eTrk" class="inp" maxlength="60"></label>
+      </div>
+      <label class="fl" style="margin-top:8px">Delays or updates<input id="eDelay" class="inp" maxlength="200" placeholder="e.g. Pushed from March to May"></label>
+      <div class="pacts"><button class="pbtn gold" id="eRecv">MARK RECEIVED</button><button class="pbtn" id="eIcs">ADD TO CALENDAR</button><button class="pbtn" id="eCancel">CANCEL PREORDER</button></div>
+      <p class="note" style="margin-bottom:0">The store goes in "Bought from" below. Marking it received moves it into your vault and counts deposit plus balance as what you paid.</p>
+    </div>
+    <div id="eHunt" class="win dbox hide">
+      <h3 class="sec">GRAIL HUNTER</h3>
+      <div class="grid2">
+        <label class="fl">Priority<select id="ePri" class="inp"><option value="">—</option><option value="1">1 · Must have</option><option value="2">2 · Really want</option><option value="3">3 · Someday</option></select></label>
+        <label class="fl">Most you'd pay ($)<input id="eMax" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label class="fl">Preferred condition<select id="ePref" class="inp"><option value="">Any</option><option>Sealed / MISB</option><option>Opened, complete</option><option>Loose</option></select></label>
+      </div>
+      <h3 class="sec" style="margin-top:12px">SAVED SEARCHES</h3>
+      <ul class="acc" id="eSrch"></ul>
+      <div class="logr3"><input id="eSrchN" class="inp" maxlength="40" placeholder="Name, e.g. Mandarake"><input id="eSrchU" class="inp" type="url" placeholder="https://..."><button class="pbtn" id="eSrchAdd">SAVE</button></div>
+      <p class="note" style="margin-bottom:0">Set a wishlist target above. Deals uses the prices you log, since there's no live price feed connected.</p>
+    </div>
     <h3 class="sec dsec">YOUR COPY</h3>
     <div class="grid2">
       <label class="fl">Paid ($)<input id="ePaid" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
@@ -489,6 +540,21 @@
     <div class="wrprev"><canvas id="wrC" width="1080" height="1350" aria-label="Vault Wrapped graphic"></canvas></div>
     <div class="pacts"><button class="pbtn gold" id="wrDl">DOWNLOAD IMAGE</button><button class="pbtn" id="wrSh">SHARE</button></div>
     <p class="note" id="wrNote"></p>
+  </div>
+</div>
+
+<div class="scrim" id="fixS" role="dialog" aria-modal="true" aria-labelledby="fxT">
+  <div class="win sheet wsheet">
+    <div class="shd"><h2 id="fxT">SUGGEST A CORRECTION</h2><button class="x" id="fxX" aria-label="Close">X</button></div>
+    <p class="wsub">Spotted a wrong name or date, a missing variant or a missing 3rd party release? Send it in. Every suggestion is reviewed before the catalog changes.</p>
+    <div class="grid2">
+      <label class="fl">Figure<input id="fxFig" class="inp" list="kList" placeholder="Leave blank for a missing figure"></label>
+      <label class="fl">What's wrong<select id="fxType" class="inp"><option value="name">Incorrect name</option><option value="date">Incorrect release date</option><option value="variant">Missing variant</option><option value="photo">Incorrect photo</option><option value="acc">Missing accessories</option><option value="3p">Missing 3rd party release</option><option value="maker">Updated maker info</option><option value="other">Something else</option></select></label>
+    </div>
+    <label class="fl" style="margin-top:8px">Details<textarea id="fxTxt" class="inp" rows="3" maxlength="2000" placeholder="What it should say"></textarea></label>
+    <label class="fl" style="margin-top:8px">Evidence link<input id="fxUrl" class="inp" type="url" maxlength="500" placeholder="https:// official page, listing or photo"></label>
+    <div class="pacts"><button class="pbtn gold" id="fxGo">SEND</button></div>
+    <p class="note" id="fxMsg"></p>
   </div>
 </div>
 

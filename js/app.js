@@ -45,7 +45,7 @@ const stars=n=>n?'★'.repeat(n)+'☆'.repeat(4-n):'';
 const okId=v=>typeof v==='string'&&/^[0-9a-f-]{36}\/[\w.-]{1,80}$/.test(v);
 const photoUrl=p=>sb?sb.storage.from('photos').getPublicUrl(p).data.publicUrl:'';
 const fresh=()=>({items:{},custom:[]});
-const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(o.photoPref==='catalog')s.photoPref='catalog';if(o.scanned)s.scanned=1;if(typeof o.backedUp==='string')s.backedUp=o.backedUp.slice(0,10);if(Array.isArray(o.trades))s.trades=o.trades.filter(t=>t&&typeof t.id==='string').slice(-200);if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal),budget:num(o.dash.budget)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
+const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(typeof o._t==='string')s._t=o._t.slice(0,40);if(o.photoPref==='catalog')s.photoPref='catalog';if(o.scanned)s.scanned=1;if(Array.isArray(o.kits))s.kits=o.kits.filter(k=>k&&typeof k.id==='string').slice(-500);if(typeof o.backedUp==='string')s.backedUp=o.backedUp.slice(0,10);if(Array.isArray(o.trades))s.trades=o.trades.filter(t=>t&&typeof t.id==='string').slice(-200);if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal),budget:num(o.dash.budget)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
 let state=fresh();
 try{const r=localStorage.getItem(KEY);if(r)state=norm(JSON.parse(r))}catch(e){}
 let view='all',year=null,cur=null,ref=null,assets=null,writing=false,again=false,saveT=null;
@@ -53,13 +53,13 @@ const all=()=>CAT.concat(CAT2,TPC,state.custom.map(c=>({id:c.id,no:'',n:c.n,d:c.
 const it=id=>state.items[id]||{};
 const today=()=>new Date().toISOString().slice(0,10);
 // Ownership statuses. HAVE = in your hands (counts toward value); GONE = no longer yours.
-const STAT={'':'Not owned',own:'Owned',want:'Wanted',pre:'Preordered',ship:'Awaiting shipment',sale:'For sale',trade:'For trade',sold:'Sold',traded:'Traded',arch:'Archived'};
-const HAVE=new Set(['own','ship','sale','trade']),GONE=new Set(['sold','traded','arch']);
+const STAT={'':'Not owned',own:'Owned',want:'Wanted',pre:'Preordered',ship:'Awaiting shipment',sale:'For sale',trade:'For trade',sold:'Sold',traded:'Traded',arch:'Archived',cancel:'Canceled preorder'};
+const HAVE=new Set(['own','ship','sale','trade']),GONE=new Set(['sold','traded','arch','cancel']);
 const has=x=>HAVE.has(it(x.id).s);
 const nCopies=i=>1+(Array.isArray(i.copies)?i.copies.length:0);
 // What you spent: price + shipping + fees, plus any extra copies.
 const cost=i=>(i.paid||0)+(i.shipc||0)+(i.fees||0)+(Array.isArray(i.copies)?i.copies.reduce((a,c)=>a+(+c.p||0),0):0);
-const realized=i=>GONE.has(i.s)&&i.s!=='arch'&&i.soldFor!=null?i.soldFor-cost(i):null;
+const realized=i=>(i.s==='sold'||i.s==='traded')&&i.soldFor!=null?i.soldFor-cost(i):null;
 const valOf=x=>{const i=it(x.id);const h=i.hist||[];return i.val!=null?i.val:(h.length?h[h.length-1][1]:null)};
 const capSvg=(s,big)=>`<svg viewBox="0 0 16 16" style="color:${SCOL[s]||SCOL['']}" aria-hidden="true"><use href="#cap"/></svg>`;
 // What an owned figure is worth in your records: latest logged value x copies, or what you paid if nothing is logged.
@@ -78,8 +78,9 @@ const thumb=(x,i)=>{const u=okId(i.photo),c=catImg(x);if(u&&(mineFirst()||!c))re
 const barIndex=()=>{const m=new Map();for(const [id,c] of Object.entries(IMAGES))if(c.jan)m.set(c.jan,id);for(const [id,i] of Object.entries(state.items))if(i&&i.bar)m.set(i.bar,id);return m};
 
 function setSync(t){$('sync').textContent=t}
+const DIRTY='capsule-vault-dirty';
 function persist(){
-  dirty=true;
+  dirty=true;state._t=new Date().toISOString();try{localStorage.setItem(DIRTY,'1')}catch(e){}
   try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
   if(ref){clearTimeout(saveT);saveT=setTimeout(flush,700)}
 }
@@ -91,7 +92,7 @@ async function flush(){
     // upsert = insert the row, or update it if this user already has one
     const {error}=await sb.from('vaults').upsert({user_id:myUid,data:state,updated_at:new Date().toISOString()});
     if(error)throw error;
-    dirty=false;setSync('Synced to your account. Open it on any device.');
+    dirty=false;try{localStorage.removeItem(DIRTY)}catch(e){}setSync('Synced to your account. Open it on any device.');
   }
   catch(e){setSync('Saved on this device. Sync will retry on your next change.')}
   writing=false;
@@ -193,7 +194,7 @@ function stats(){
   const LL=L.filter(inLine);
   $('cAll').textContent=LL.filter(x=>!x.tp).length;$('cTp').textContent=TPC.length;$('cOwn').textContent=LL.filter(x=>has(x)).length;$('cWant').textContent=want;$('cSoon').textContent=soon;
   let hist=0,pre=0,swap=0;for(const x of LL){const st=it(x.id).s;if(GONE.has(st))hist++}for(const x of L){const st=it(x.id).s;if(st==='pre'||st==='ship')pre++;if(st==='sale'||st==='trade')swap++}
-  $('cHist').textContent=hist;$('cPre').textContent=pre;$('cSwap').textContent=swap;$('cCmp').textContent=cmpIds.length||'';$('sWant').textContent=String(want);
+  $('cHist').textContent=hist;$('cPre').textContent=pre;$('cSwap').textContent=swap;$('cCmp').textContent=cmpIds.length||'';$('cKit').textContent=(state.kits||[]).length||'';$('sWant').textContent=String(want);
   $('cDeal').textContent=deal;$('tDeal').classList.toggle('hot',deal>0);
   return L;
 }
@@ -348,22 +349,24 @@ function render(){
     $('brT').textContent=scr==='col'?'VAULT':'DISCOVER';
     $('lines').classList.toggle('hide',scr!=='col');$('tlBox').classList.toggle('hide',scr!=='col');
     linesUI();if(scr==='col')timeline(L);
-    $('catNote').textContent=scr==='col'?CATNOTE[line]||'':'';
+    $('catNote').textContent=scr==='col'?CATNOTE[line]||'':view==='pre'?preSummary(L):'';
   }
   if(scr==='home')home(L);
   if(scr==='prof'){badges(L,A);dashCfgUI()}
-  const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',tv2=view==='trade',yv=view==='money',tmv=view==='time',panel=sv||av||cv||mv||tv2||yv||tmv;
+  const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',tv2=view==='trade',yv=view==='money',tmv=view==='time',kv2=view==='kit',panel=sv||av||cv||mv||tv2||yv||tmv||kv2;$('vKit').classList.toggle('hide',!kv2);
   $('vTrade').classList.toggle('hide',!tv2);$('vMoney').classList.toggle('hide',!yv);$('vTime').classList.toggle('hide',!tmv);
   $('list').classList.toggle('hide',panel);$('vShelf').classList.toggle('hide',!sv);$('vAi').classList.toggle('hide',!av);$('vChars').classList.toggle('hide',!cv);$('vCmp').classList.toggle('hide',!mv);$('fbox').classList.toggle('hide',panel);
   $('bulk').classList.toggle('hide',!selMode||panel||!br);
   const tv=view==='tp';$('tpNote').classList.toggle('hide',!tv);$('fb').classList.toggle('hide',!tv);$('ft').classList.toggle('hide',tv);
   
-  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else if(cv)badges(L,A);else if(mv)cmpView();else if(tv2)tradeView();else if(yv)moneyView(L);else if(tmv)timeView();else list(L)}
+  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else if(cv)badges(L,A);else if(mv)cmpView();else if(tv2)tradeView();else if(yv)moneyView(L);else if(tmv)timeView();else if(kv2)kitView();else list(L)}
   checkBadges(A);
 }
 function setView(v){view=v;render()}
 const CATNOTE={db:'Catalog from the Kanzenshuu S.H.Figuarts list and Tamashii Web announcements, current to November 2026. Dates are Japanese release months. Rarity stars are an estimate from how each figure was sold.'};
 for(const k of ['csm','jjk','mha','ds','all'])CATNOTE[k]='Dragon Ball from the Kanzenshuu S.H.Figuarts list; Chainsaw Man, Jujutsu Kaisen, My Hero Academia and Demon Slayer from Tamashii Web product pages, current to December 2026, without reissues. Dates are Japanese release months.';
+function preSummary(L){const P=L.filter(x=>it(x.id).s==='pre'||it(x.id).s==='ship'),dep=P.reduce((a,x)=>a+(it(x.id).paid||0),0),bal=P.reduce((a,x)=>a+(it(x.id).bal||0),0),late=P.filter(x=>{const i=it(x.id);return i.eta&&i.eta<today()&&i.s!=='ship'}).length;
+  return P.length?`${P.length} open preorder${P.length===1?'':'s'} · ${money(dep)} in deposits · ${money(bal)} still due${late?` · ${late} past expected delivery`:''}. Open one to set deadlines, track shipping, add it to your calendar or mark it received.`:''}
 function linesUI(){
   $('lines').innerHTML=Object.entries(LINES).map(([k,l])=>`<button class="lchip" data-l="${k}" aria-pressed="${k===line}" style="--lc:${l.c}"><i></i>${esc(l.n)}</button>`).join('');
   $('q').placeholder='Search '+LINES[line].q+'...';
@@ -378,9 +381,18 @@ function fsOpts(){const ks=line==='all'?Object.keys(SER):LINES[line].s;$('fs').i
 function wishPick(){
   const bud=num($('wBud').value);const out=$('wRes');
   try{if(bud!=null)localStorage.setItem('capsule-vault-budget',String(bud))}catch(e){}
-  const W=all().filter(x=>it(x.id).s==='want');
-  if(!W.length){out.innerHTML='<p>Your wishlist is empty. Tap WANT on a few figures first, then come back and make a wish.</p>';return}
-  const est=x=>{const v=valOf(x);return v!=null?v:(it(x.id).target??null)};
+  const mode=$('wMode').value,reason=new Map();
+  const est=x=>{const v=valOf(x);return v!=null?v:(it(x.id).target??retail(x)??null)};
+  const rel=all().filter(x=>x.t!=='C'&&!(x.d>NOW)),notMine=x=>!has(x)&&!GONE.has(it(x.id).s)&&it(x.id).s!=='pre';
+  let W;
+  if(mode==='wish'){W=all().filter(x=>it(x.id).s==='want');const pr=Math.min(...W.map(x=>it(x.id).pri||9));if(pr<9){W=W.filter(x=>(it(x.id).pri||9)===pr);W.forEach(x=>reason.set(x.id,'It\'s a priority '+pr+' on your wishlist.'))}}
+  else if(mode==='deal'){W=all().filter(isDeal);W.forEach(x=>reason.set(x.id,'Its latest logged price is at or under your target.'))}
+  else if(mode==='grail'){W=all().filter(x=>it(x.id).fav&&!has(x));W.forEach(x=>reason.set(x.id,'You marked it as a grail and don\'t own it yet.'))}
+  else if(mode==='char'){const by=[];for(const [nm,f] of ALLCHARS){const a=rel.filter(x=>!x.tp&&f(x.n)),o=a.filter(has).length,miss=a.filter(notMine);if(o&&miss.length)by.push({nm,miss,o,n:a.length})}by.sort((a,b)=>a.miss.length-b.miss.length);W=by.length?by[0].miss:[];if(by.length)W.forEach(x=>reason.set(x.id,`You own ${by[0].o} of ${by[0].n} ${by[0].nm} figures. This gets you closer to all of them.`))}
+  else if(mode==='series'){const g={};for(const x of rel.filter(q=>!q.tp)){(g[x.s]=g[x.s]||[]).push(x)}const by=Object.entries(g).map(([k,a])=>({k,a,o:a.filter(has).length,miss:a.filter(notMine)})).filter(q=>q.o&&q.miss.length).sort((a,b)=>a.miss.length-b.miss.length);W=by.length?by[0].miss:[];if(by.length)W.forEach(x=>reason.set(x.id,`You own ${by[0].o} of ${by[0].a.length} ${SER[by[0].k]} figures.`))}
+  else if(mode==='trans'){const mine=all().filter(has);W=rel.filter(x=>notMine(x)&&!x.tp&&mine.some(m=>m.id!==x.id&&sameChar(m,x)));W.forEach(x=>reason.set(x.id,'You have this character, but not this version.'))}
+  else{W=rel.filter(x=>notMine(x)&&est(x)!=null);W.forEach(x=>reason.set(x.id,valOf(x)!=null?'Based on a price you logged.':'Based on its launch price.'))}
+  if(!W.length){out.innerHTML=`<p>${mode==='wish'?'Your wishlist is empty. Tap WANT on a few figures first, then come back and make a wish.':mode==='deal'?'No deals right now. Set a wishlist target and log prices to find them.':mode==='grail'?'No unowned grails. Open a figure and tap ★ GRAIL to set one.':mode==='budget'?'No priced figures to choose from yet.':'Nothing to suggest yet. Mark the figures you own first.'}</p>`;return}
   let pool=bud==null?W:W.filter(x=>est(x)!=null&&est(x)<=bud),note='';
   if(!pool.length){
     const unk=W.filter(x=>est(x)==null);
@@ -389,7 +401,7 @@ function wishPick(){
   }
   const bag=[];for(const x of pool){bag.push(x);if(isDeal(x))bag.push(x,x)}
   const x=bag[Math.floor(Math.random()*bag.length)],i=it(x.id),e=est(x);
-  const why=isDeal(x)?'It is at or under your target price right now.':e!=null&&bud!=null?`It fits your budget with ${money(bud-e)} to spare.`:'';
+  const why=[reason.get(x.id)||'',isDeal(x)&&mode!=='deal'?'It is at or under your target price right now.':'',e!=null&&bud!=null?`It fits your budget with ${money(bud-e)} to spare.`:''].filter(Boolean).join(' ');
   out.innerHTML=`<div class="wport">${thumb(x,i)}</div><h3>YOUR WISH IS GRANTED</h3><p style="color:var(--ink);font-size:1.15em">${esc(x.n)}</p><p>${e!=null?'About '+esc(money2(e))+(valOf(x)==null?' (your target)':''):'No price logged yet'}${isDeal(x)?' <span class="deal">DEAL</span>':''}</p><p>${esc(why||note)}</p><div class="acts"><button class="pbtn" id="wAgain">WISH AGAIN</button><button class="pbtn gold" id="wOpen" data-id="${esc(x.id)}">OPEN FIGURE</button></div>`;
 }
 
@@ -451,6 +463,9 @@ function fill(){
   const nc=nCopies(i);
   $('eOwnNote').textContent=HAVE.has(i.s)?`In your vault${nc>1?' · '+nc+' copies':''}${i.spot?' · stored in '+i.spot:''}`:i.s==='pre'?'You preordered this.':GONE.has(i.s)?STAT[i.s]+(i.soldOn?' on '+fdd(i.soldOn):''):i.s==='want'?'On your wishlist.':'';
   for(const el of document.querySelectorAll('#scrim .sold'))el.classList.toggle('hide',!(i.s==='sold'||i.s==='traded'));
+  $('ePre').classList.toggle('hide',!(i.s==='pre'||i.s==='ship'));$('eHunt').classList.toggle('hide',!(i.s==='want'||(i.fav&&!HAVE.has(i.s))));
+  $('eDep').value=i.s==='pre'||i.s==='ship'?(i.paid??''):'';
+  const sr=Array.isArray(i.srch)?i.srch:[];$('eSrch').innerHTML=sr.map((q,k)=>`<li><a href="${esc(q.u)}" target="_blank" rel="noopener">${esc(q.n)}</a><span></span><button class="x" data-srm="${k}" aria-label="Remove ${esc(q.n)}">✕</button></li>`).join('')||'<li class="note">Save links to searches you check, like a Mandarake or eBay search.</li>';
   // Catalog info: only what the catalog actually has
   $('eCat').innerHTML=kv([
     ['Name',x.n],x.ch?['Character',x.ch]:null,['Line',x.tp?'Dragon Ball (3rd party)':LINES[lineOf(x)].n],x.s?['Series',SER[x.s]]:null,
@@ -495,7 +510,7 @@ function fill(){
   const setv=(id,val)=>{const el=$(id);if(document.activeElement!==el)el.value=val??''};
   setv('ePaid',i.paid);setv('eShipc',i.shipc);setv('eFees',i.fees);setv('eVal',i.val);setv('eMsrp',i.msrp);$('eMsrp').placeholder=x.rt?String(x.rt):'';
   setv('eTarget',i.target);setv('eDate',i.date);setv('eShop',i.shop);setv('eSpot',i.spot);$('eCond').value=i.cond||'';$('ePack').value=i.pack||'';
-  setv('eSoldFor',i.soldFor);setv('eSoldOn',i.soldOn);setv('eMods',i.mods);setv('eNotes',i.notes);setv('eRcpt',i.rcpt);setv('eReview',i.review);
+  setv('eSoldFor',i.soldFor);setv('eSoldOn',i.soldOn);setv('ePreOn',i.preOn);setv('ePreDue',i.preDue);setv('eBal',i.bal);setv('eEta',i.eta);setv('eTrk',i.trk);setv('eDelay',i.delay);$('ePri').value=i.pri||'';setv('eMax',i.maxP);$('ePref').value=i.prefC||'';setv('eMods',i.mods);setv('eNotes',i.notes);setv('eRcpt',i.rcpt);setv('eReview',i.review);
   const rt=i.rate&&typeof i.rate==='object'?i.rate:{},rv=Object.values(rt).filter(n=>n>0);
   $('eRate').innerHTML=RATE.map(([k,l])=>`<div class="rrow"><span>${esc(l)}</span><span class="rst" role="group" aria-label="${esc(l)} rating">${[1,2,3,4,5].map(n=>`<button data-rt="${k}:${n}" aria-label="${n} of 5" aria-pressed="${(rt[k]||0)>=n}">★</button>`).join('')}</span></div>`).join('')+(rv.length?`<p class="note">Average ${(rv.reduce((a,b)=>a+b,0)/rv.length).toFixed(1)} of 5 · only you can see this.</p>`:'');
   $('eHist').innerHTML=h.map((q,k)=>`<li><span>${esc(q[0])}${q[2]?' · '+esc(q[2]):''}</span><span>${esc(money2(q[1]))} <button data-k="${k}" aria-label="Remove entry">✕</button></span></li>`).reverse().join('');
@@ -560,7 +575,7 @@ $('eCop').addEventListener('change',e=>{const el=e.target.closest('[data-cp]');i
   const val=f==='p'?num(el.value):f==='n'?el.value.trim().slice(0,200):el.value;if(val==null||val==='')delete c[k][f];else c[k][f]=val;upd(cur,{copies:c});fill()});
 $('eCop').addEventListener('click',e=>{const b=e.target.closest('[data-cprm]');if(!b)return;snap('Copy removed');const c=(it(cur).copies||[]).slice();c.splice(+b.dataset.cprm,1);upd(cur,{copies:c});fill()});
 $('eShelves').addEventListener('change',e=>{const c=e.target.closest('[data-shelf]');if(!c)return;const z=(state.shelves||[]).find(q=>q.id===c.dataset.shelf);if(!z)return;z.ids=c.checked?[...new Set([...z.ids,cur])]:z.ids.filter(q=>q!==cur);persist()});
-[['eRcpt','rcpt',v=>v.trim().slice(0,60)||null],['eReview','review',v=>v.trim().slice(0,2000)||null],['eShipc','shipc',num],['eFees','fees',num],['eSoldFor','soldFor',num],['eSoldOn','soldOn',v=>v||null],['ePack','pack',v=>v||null],['eMods','mods',v=>v.trim().slice(0,200)||null],['eShop','shop',v=>v.trim().slice(0,80)||null],['eSpot','spot',v=>v.trim().slice(0,80)||null],['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&!it(cur).s)upd(cur,{s:'own'});fill()}));
+[['ePreOn','preOn',v=>v||null],['ePreDue','preDue',v=>v||null],['eDep','paid',num],['eBal','bal',num],['eEta','eta',v=>v||null],['eTrk','trk',v=>v.trim().slice(0,60)||null],['eDelay','delay',v=>v.trim().slice(0,200)||null],['ePri','pri',v=>+v||null],['eMax','maxP',num],['ePref','prefC',v=>v||null],['eRcpt','rcpt',v=>v.trim().slice(0,60)||null],['eReview','review',v=>v.trim().slice(0,2000)||null],['eShipc','shipc',num],['eFees','fees',num],['eSoldFor','soldFor',num],['eSoldOn','soldOn',v=>v||null],['ePack','pack',v=>v||null],['eMods','mods',v=>v.trim().slice(0,200)||null],['eShop','shop',v=>v.trim().slice(0,80)||null],['eSpot','spot',v=>v.trim().slice(0,80)||null],['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&!it(cur).s)upd(cur,{s:'own'});fill()}));
 $('eLogB').addEventListener('click',()=>{const v=num($('eLog').value);if(v==null)return $('eLog').focus();snap('Logged '+money2(v));const h=(it(cur).hist||[]).slice(),src=$('eLogSrc').value.trim().slice(0,40);h.push(src?[today(),v,src]:[today(),v]);upd(cur,{hist:h.slice(-60),val:v});$('eLog').value='';fill()});
 $('eHist').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;snap('Price entry deleted');const h=(it(cur).hist||[]).slice();h.splice(+b.dataset.k,1);upd(cur,{hist:h});fill()});
 $('eDone').addEventListener('click',close);$('eX').addEventListener('click',close);
@@ -897,7 +912,8 @@ const dashHide=()=>new Set((state.dash&&state.dash.hide)||[]);
 function homeMore(L,own){
   const hid=dashHide();for(const c of $('hGrid').children)c.classList.toggle('hide',hid.has(c.dataset.k));
   const gr=L.filter(x=>it(x.id).fav&&!GONE.has(it(x.id).s));
-  $('hGrail').innerHTML=gr.length?gr.slice(0,12).map(x=>{const v=valOf(x);return `<button class="gcard" data-open="${esc(x.id)}"><span class="gpic">${thumb(x,it(x.id))}</span><span class="gn">${esc(x.n)}</span><span class="gv">${v!=null?esc(money2(v)):has(x)?'':'WANTED'}</span></button>`}).join(''):`<p class="note">Open a figure and tap ★ GRAIL to pin your favorites here.</p>`;
+  const grAll=L.filter(x=>it(x.id).fav),grGot=grAll.filter(has).length;
+  $('hGrail').innerHTML=(grAll.length?`<p class="note" style="margin:0 0 8px">${grGot} of ${grAll.length} grails acquired</p>`:'')+(gr.length?gr.slice(0,12).map(x=>{const v=valOf(x);return `<button class="gcard" data-open="${esc(x.id)}"><span class="gpic">${thumb(x,it(x.id))}</span><span class="gn">${esc(x.n)}</span><span class="gv">${v!=null?esc(money2(v)):has(x)?'':'WANTED'}</span></button>`}).join(''):`<p class="note">Open a figure and tap ★ GRAIL to pin your favorites here.</p>`);
   const pool=gr.length?gr:own;
   if(pool.length){const d=today(),h=[...d].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7),x=pool[h%pool.length],i=it(x.id);
     $('hSpot').innerHTML=`<button class="spot" data-open="${esc(x.id)}"><span class="gpic">${thumb(x,i)}</span><span><b>${esc(x.n)}</b><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')} · ${esc(fd(x.d))}</span><span class="meta">${i.date?'In your vault since '+esc(fdd(i.date)):i.s==='want'?'On your wishlist':'In your vault'}</span></span></button><p class="note">A new pick from your ${gr.length?'grails':'vault'} every day.</p>`}
@@ -1203,6 +1219,62 @@ $('wrSh').addEventListener('click',async()=>{const b=await wrBlob();if(!b)return
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'My Vault Wrapped'});return}}catch(e){if(e&&e.name==='AbortError')return}
   $('wrNote').textContent="Sharing images isn't supported in this browser, so use DOWNLOAD IMAGE instead."});
 
+/* ---------- Preorder center ---------- */
+$('eRecv').addEventListener('click',()=>{const i=it(cur);snap('Marked received');upd(cur,{s:'own',date:today(),paid:(i.paid||0)+(i.bal||0)||null,bal:null,preDue:null});toast('RECEIVED','Moved into your vault');fill()});
+$('eCancel').addEventListener('click',()=>{if(!confirm('Mark this preorder as canceled? It stays in your history.'))return;snap('Preorder canceled');upd(cur,{s:'cancel'});fill()});
+const icsDate=d=>d.replace(/-/g,'');
+const icsEsc=t=>String(t).replace(/[\\,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+$('eIcs').addEventListener('click',()=>{
+  const x=byId(cur),i=it(cur);if(!x)return;const evs=[];
+  const add=(d,title)=>{if(!d)return;const end=new Date(Date.parse(d)+864e5).toISOString().slice(0,10);evs.push(`BEGIN:VEVENT\r\nUID:${cur}-${icsDate(d)}-${evs.length}@getcapsulevault.com\r\nDTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').slice(0,15)}Z\r\nDTSTART;VALUE=DATE:${icsDate(d)}\r\nDTEND;VALUE=DATE:${icsDate(end)}\r\nSUMMARY:${icsEsc(title)}\r\nDESCRIPTION:${icsEsc(figLink(cur))}\r\nEND:VEVENT`)};
+  add(i.eta,`${x.n} expected delivery`);add(i.preDue,`${x.n} payment due${i.bal?' ($'+i.bal+')':''}`);if(!i.eta&&x.d)add(x.d+'-01',`${x.n} releases (month)`);
+  if(!evs.length)return toast('CALENDAR','Add an expected delivery or payment date first');
+  download(`${cur}-preorder.ics`,`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Capsule Vault//EN\r\n${evs.join('\r\n')}\r\nEND:VCALENDAR\r\n`,'text/calendar')});
+
+/* ---------- Grail hunter: saved searches ---------- */
+$('eSrchAdd').addEventListener('click',()=>{const n=$('eSrchN').value.trim().slice(0,40),u=$('eSrchU').value.trim();if(!n)return $('eSrchN').focus();
+  let url;try{url=new URL(u)}catch(e){return $('eSrchU').focus()}if(!/^https?:$/.test(url.protocol))return $('eSrchU').focus();
+  const sr=(it(cur).srch||[]).slice(0,19);sr.push({n,u:url.href});upd(cur,{srch:sr});$('eSrchN').value='';$('eSrchU').value='';fill()});
+$('eSrch').addEventListener('click',e=>{const b=e.target.closest('[data-srm]');if(!b)return;const sr=(it(cur).srch||[]).slice();sr.splice(+b.dataset.srm,1);upd(cur,{srch:sr});fill()});
+
+/* ---------- Kitbash Lab: your own compatibility tests ---------- */
+const KST={yes:'Confirmed compatible',mod:'Compatible with modification',no:'Not compatible',untested:'Untested'};
+const figByName=t=>{t=String(t||'').trim().toLowerCase();if(!t)return null;return all().find(x=>x.n.toLowerCase()===t)||null};
+function kitList(){const dl=$('kList');if(!dl.children.length)dl.innerHTML=all().filter(x=>x.t!=='C').map(x=>`<option value="${esc(x.n)}">`).join('')}
+function kitView(){kitList();
+  const q=$('kQ').value.trim().toLowerCase(),K=(state.kits||[]).slice().reverse().filter(k=>!q||(k.an+' '+k.bn+' '+k.p).toLowerCase().includes(q));
+  $('kitList').innerHTML=K.length?K.map(k=>`<li class="win kit k-${k.s}"><div><b>${esc(k.an)}</b> <span class="meta">${esc(k.p.toLowerCase())} on</span> <b>${esc(k.bn)}</b><span class="kst">${esc(KST[k.s])}</span>${k.n?`<span class="meta">${esc(k.n)}</span>`:''}<span class="meta">${esc(fdd(k.d))}</span></div><button class="x" data-krm="${esc(k.id)}" aria-label="Delete this test">✕</button></li>`).join(''):emptyLi((state.kits||[]).length?'No tests match.':'No tests yet. Swap a part between two figures, then record what happened.');
+}
+$('kAdd').addEventListener('click',()=>{const an=$('kA').value.trim().slice(0,140),bn=$('kB').value.trim().slice(0,140);if(!an)return $('kA').focus();if(!bn)return $('kB').focus();
+  const a=figByName(an),b=figByName(bn);state.kits=(state.kits||[]).concat({id:'k'+Date.now().toString(36),a:a?a.id:null,b:b?b.id:null,an,bn,p:$('kP').value,s:KST[$('kS').value]?$('kS').value:'untested',n:$('kN').value.trim().slice(0,300),d:today()}).slice(-500);
+  $('kA').value='';$('kB').value='';$('kN').value='';persist();kitView();toast('SAVED','Compatibility test recorded')});
+$('kitList').addEventListener('click',e=>{const b=e.target.closest('[data-krm]');if(!b)return;snap('Test deleted');state.kits=(state.kits||[]).filter(k=>k.id!==b.dataset.krm);persist();kitView()});
+$('kQ').addEventListener('input',kitView);
+
+/* ---------- Community catalog corrections ----------
+   Suggestions go to a Supabase table that signed-in users can only add to. Nothing changes the
+   catalog until an admin reviews it and the change is committed to the catalog files. */
+function openFix(id){kitList();const x=id?byId(id):null;$('fxFig').value=x?x.n:'';$('fxTxt').value='';$('fxUrl').value='';$('fxMsg').textContent=sb?(myUid?'':'Sign in to send a suggestion, so we can follow up if needed.'):'Suggestions need the cloud setup.';$('fixS').classList.add('show')}
+$('eFix').addEventListener('click',()=>openFix(cur));
+$('fxX').addEventListener('click',()=>$('fixS').classList.remove('show'));
+$('fixS').addEventListener('click',e=>{if(e.target===$('fixS'))$('fixS').classList.remove('show')});
+$('fxGo').addEventListener('click',async()=>{
+  if(!sb||!myUid){$('fxMsg').textContent='Sign in first, then send it.';return}
+  const txt=$('fxTxt').value.trim(),url=$('fxUrl').value.trim();if(txt.length<5){$('fxMsg').textContent='Add a few words about what should change.';return}
+  if(url){try{const u=new URL(url);if(!/^https?:$/.test(u.protocol))throw 0}catch(e){$('fxMsg').textContent="That evidence link doesn't look right.";return}}
+  const f=figByName($('fxFig').value);$('fxGo').disabled=true;$('fxMsg').textContent='Sending...';
+  const {error}=await sb.from('corrections').insert({user_id:myUid,figure_id:f?f.id:null,figure_name:$('fxFig').value.trim().slice(0,140)||null,kind:$('fxType').value,details:txt.slice(0,2000),evidence:url.slice(0,500)||null});
+  $('fxGo').disabled=false;
+  $('fxMsg').textContent=error?(/relation|does not exist|schema cache/i.test(error.message)?"The corrections inbox isn't set up yet. Your suggestion wasn't sent.":"Couldn't send it: "+error.message):'Thanks! It will be reviewed before anything changes.';
+  if(!error){$('fxTxt').value='';$('fxUrl').value=''}});
+let isAdmin=false;
+async function checkAdmin(){isAdmin=false;$('admBox').classList.add('hide');if(!sb||!myUid)return;try{const {data,error}=await sb.from('admins').select('user_id').eq('user_id',myUid).maybeSingle();isAdmin=!error&&!!data;$('admBox').classList.toggle('hide',!isAdmin)}catch(e){}}
+$('admLoad').addEventListener('click',async()=>{if(!isAdmin)return;const {data,error}=await sb.from('corrections').select('*').order('created_at',{ascending:false}).limit(100);
+  if(error){$('admList').innerHTML=emptyLi("Couldn't load: "+error.message);return}
+  $('admList').innerHTML=(data||[]).length?data.map(c=>`<li class="win kit"><div><b>${esc(c.figure_name||c.figure_id||'New figure')}</b> <span class="kst">${esc(c.status)}</span><span class="meta">${esc(c.kind)} · ${esc(String(c.created_at).slice(0,10))}</span><span>${esc(c.details)}</span>${c.evidence?`<a href="${esc(c.evidence)}" target="_blank" rel="noopener noreferrer">Evidence</a>`:''}${c.review_note?`<span class="meta">Note: ${esc(c.review_note)}</span>`:''}</div>${c.status==='open'?`<div class="pacts" style="margin:0"><button class="pbtn" data-cfx="${c.id}:accepted">ACCEPT</button><button class="pbtn" data-cfx="${c.id}:rejected">REJECT</button></div>`:''}</li>`).join(''):emptyLi('No suggestions yet.')});
+$('admList').addEventListener('click',async e=>{const b=e.target.closest('[data-cfx]');if(!b)return;const [id,st]=b.dataset.cfx.split(':');const note=prompt(st==='accepted'?'Note (what you changed in the catalog):':'Reason for rejecting:')||null;
+  const {error}=await sb.from('corrections').update({status:st,review_note:note,reviewed_at:new Date().toISOString(),reviewed_by:myUid}).eq('id',id);if(error)return toast('ERROR',error.message);$('admLoad').click()});
+
 /* List or grid view for the collection */
 let grid=false;try{grid=localStorage.getItem('capsule-vault-grid')==='1'}catch(e){}
 function gridUI(){$('list').classList.toggle('grid',grid);$('vw').textContent=grid?'LIST':'GRID'}
@@ -1272,12 +1344,16 @@ function authUI(email){
 }
 async function loadVault(){
   setSync('Loading your vault...');
-  const {data,error}=await sb.from('vaults').select('data').eq('user_id',myUid).maybeSingle();
+  const {data,error}=await sb.from('vaults').select('data,updated_at').eq('user_id',myUid).maybeSingle();
   if(error){setSync("Can't reach your account right now. Changes are saved on this device.");return}
   const remote=data&&data.data?norm(data.data):null;
   const remoteHas=remote&&(Object.keys(remote.items).length||remote.custom.length);
   const localHas=Object.keys(state.items).length||state.custom.length;
-  if(remoteHas){state=remote;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}dirty=false;render();if(cur)fill()}
+  // Don't let the account copy overwrite newer changes made on this device that never reached the cloud.
+  let localDirty=false;try{localDirty=localStorage.getItem(DIRTY)==='1'}catch(e){}
+  const remoteT=(remote&&remote._t)||(data&&data.updated_at)||'';
+  if(remoteHas&&localDirty&&localHas&&(state._t||'')>remoteT){await flush();setSync('Kept the newer changes from this device and synced them to your account.');return}
+  if(remoteHas){state=remote;try{localStorage.setItem(KEY,JSON.stringify(state));localStorage.removeItem(DIRTY)}catch(e){}dirty=false;render();if(cur)fill()}
   else if(localHas){await flush()}  // first sign-in: upload what was tracked on this device
   setSync('Synced to your account. Open it on any device.');
 }
@@ -1287,7 +1363,7 @@ async function onAuth(session){
   const wasSignedIn=!!myUid;
   myUid=uid;ref=uid?{uid}:null;assets=!!uid;
   authUI(email);
-  aiAvail();if(view==='shelf')scPanel();if(cur)fill();
+  aiAvail();if(view==='shelf')scPanel();if(cur)fill();checkAdmin();
   if(!uid){
     if(wasSignedIn){state=fresh();try{localStorage.removeItem(KEY)}catch(e){}render()}  // don't leave a private vault on a shared device
     setSync(sb?'Saved on this device. Sign in to sync across devices.':'Saved on this device.');
