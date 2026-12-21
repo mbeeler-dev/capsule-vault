@@ -232,6 +232,9 @@
       <span id="snPrev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg><b>Tap to take a photo</b></span>
     </button>
     <input type="file" id="snFile" accept="image/*" capture="environment" hidden>
+    <h3 class="sec" style="margin-top:16px">BARCODE</h3>
+    <div class="logr"><input id="snBar" class="inp" inputmode="numeric" maxlength="14" placeholder="Type the barcode number from the box" aria-label="Barcode number"><button class="pbtn" id="snBarGo">LOOK UP</button></div>
+    <p class="note" id="snBarMsg">Phones that can read barcodes pick them up from your photo automatically.</p>
     <h3 class="sec" style="margin-top:16px">WHICH FIGURE IS IT?</h3>
     <input id="snQ" class="inp" type="search" placeholder="Type a name, e.g. Perfect Cell or Gojo" aria-label="Find the figure">
     <ul class="mini" id="snRes"></ul>
@@ -264,6 +267,8 @@
     <div class="bgrid" id="bgrid"></div>
   </div>
   <div class="win pcard2">
+    <h3 class="sec">PHOTOS</h3>
+    <label class="fl" style="margin-bottom:12px">In my vault, show first<select id="photoPref" class="inp"><option value="mine">My own photos</option><option value="catalog">Catalog photos</option></select></label>
     <h3 class="sec">HOME SCREEN</h3>
     <p class="note" style="margin:0 0 8px">Choose which sections show on Home.</p>
     <div class="dcfg" id="dashCfg"></div>

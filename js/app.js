@@ -3,6 +3,7 @@
 import { RAW } from './catalog.js';
 import { TP } from './thirdparty.js';
 import { OTHER, CHL_OTHER } from './lines.js';
+import { IMAGES } from './catalog-images.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, AI_ENABLED } from './config.js';
 
 // Supabase client (accounts, database, photo storage). null = local-only mode.
@@ -43,7 +44,7 @@ const stars=n=>n?'★'.repeat(n)+'☆'.repeat(4-n):'';
 const okId=v=>typeof v==='string'&&/^[0-9a-f-]{36}\/[\w.-]{1,80}$/.test(v);
 const photoUrl=p=>sb?sb.storage.from('photos').getPublicUrl(p).data.publicUrl:'';
 const fresh=()=>({items:{},custom:[]});
-const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
+const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(o.photoPref==='catalog')s.photoPref='catalog';if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
 let state=fresh();
 try{const r=localStorage.getItem(KEY);if(r)state=norm(JSON.parse(r))}catch(e){}
 let view='all',year=null,cur=null,ref=null,assets=null,writing=false,again=false,saveT=null;
@@ -66,7 +67,14 @@ const isDeal=x=>{const i=it(x.id);if(i.s!=='want'||i.target==null)return false;c
 const retail=x=>{const m=it(x.id).msrp;return m!=null?m:(x.rt??null)};
 const lineTag=x=>{const k=lineOf(x);return k==='db'||x.tp?'':`<span class="ltag" style="--lc:${LINES[k].c}">${esc(LINES[k].n)}</span>`};
 const tpTag=x=>x.tp?`<span class="tp3" title="3rd party figure by ${esc(x.br)}">3P</span>`:'';
-const thumb=(x,i)=>okId(i.photo)?`<img src="${esc(photoUrl(i.photo))}" alt="" loading="lazy">`:capSvg(x.s);
+// Catalog photos (verified, with permission) live in js/catalog-images.js; personal photos stay in each user's storage.
+const catImg=x=>{const c=IMAGES[x.id];return c&&c.f?c:null};
+const mineFirst=()=>(state.photoPref||'mine')==='mine';
+const userImg=i=>`<img src="${esc(photoUrl(i.photo))}" alt="" loading="lazy" decoding="async" class="uimg">`;
+const catTag=c=>`<img src="${esc(c.t)}" alt="" loading="lazy" decoding="async" class="cimg"${c.w?` width="${c.w}" height="${c.h}"`:''}>`;
+const thumb=(x,i)=>{const u=okId(i.photo),c=catImg(x);if(u&&(mineFirst()||!c))return userImg(i);if(c)return catTag(c);return capSvg(x.s)};
+// Barcodes: catalog barcodes from the photo manifest, plus ones a user linked themselves.
+const barIndex=()=>{const m=new Map();for(const [id,c] of Object.entries(IMAGES))if(c.jan)m.set(c.jan,id);for(const [id,i] of Object.entries(state.items))if(i&&i.bar)m.set(i.bar,id);return m};
 
 function setSync(t){$('sync').textContent=t}
 function persist(){
@@ -115,7 +123,7 @@ const scLink=()=>myUid?SITE+'#sc-'+myUid:'';
 function scDoc(){
   const L=all().filter(x=>has(x)).sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));
   const vals=!!(state.sc&&state.sc.vals);let total=0;
-  const figs=L.map(x=>{const i=it(x.id),v=valOf(x);if(v!=null)total+=v;const f={n:x.n,d:x.d||'',s:x.s||''};if(vals&&v!=null)f.v=v;if(okId(i.photo))f.p=i.photo;return f});
+  const figs=L.map(x=>{const i=it(x.id),v=valOf(x);if(v!=null)total+=v;const f={id:x.id,n:x.n,d:x.d||'',s:x.s||''};if(vals&&v!=null)f.v=v;if(okId(i.photo))f.p=i.photo;return f});
   const d={name:(state.sc&&state.sc.name)||'',count:figs.length,figs,updated:new Date().toISOString().slice(0,10)};
   if(vals)d.total=Math.round(total);
   return d;
@@ -166,7 +174,7 @@ async function route(){
     $('spName').textContent=nm?nm.toUpperCase()+"'S VAULT":'A COLLECTOR’S VAULT';
     $('spSub').textContent=`${figs.length} Dragon Ball figure${figs.length===1?'':'s'} on display`+(typeof d.updated==='string'?' · updated '+d.updated:'');
     $('spSum').textContent=typeof d.total==='number'&&d.total>0?'Collection value about '+money(d.total):'';
-    $('spShelf').innerHTML=figs.length?figs.map(f=>{const x={s:typeof f.s==='string'?f.s:''};return `<div class="sh"><span class="pic">${okId(f.p)?`<img src="${esc(photoUrl(f.p))}" alt="" loading="lazy">`:capSvg(x.s)}</span><span class="cap">${esc(f.n)}</span><span class="pv">${typeof f.v==='number'?esc(money2(f.v)):'&nbsp;'}</span></div>`}).join(''):'<p class="empty" style="grid-column:1/-1">This shelf is empty for now.</p>';
+    $('spShelf').innerHTML=figs.length?figs.map(f=>{const x={s:typeof f.s==='string'?f.s:''};return `<div class="sh"><span class="pic">${okId(f.p)?`<img src="${esc(photoUrl(f.p))}" alt="" loading="lazy">`:typeof f.id==='string'&&IMAGES[f.id]&&IMAGES[f.id].f?catTag(IMAGES[f.id]):capSvg(x.s)}</span><span class="cap">${esc(f.n)}</span><span class="pv">${typeof f.v==='number'?esc(money2(f.v)):'&nbsp;'}</span></div>`}).join(''):'<p class="empty" style="grid-column:1/-1">This shelf is empty for now.</p>';
   }catch(e){$('spSub').textContent="Couldn't load this showcase right now."}
 }
 window.addEventListener('hashchange',route);
@@ -421,7 +429,12 @@ function fill(){
   const x=all().find(f=>f.id===cur);if(!x)return close();const i=it(cur);
   $('eName').textContent=x.n;
   $('eMeta').textContent=(x.tp?[x.br,x.no?'#'+x.no:'',fd(x.d),SER[x.s],x.ch,'3rd party']:[x.no?'#'+x.no:'',fd(x.d),SER[x.s]||'Your entry',TYP[x.t]]).filter(Boolean).join(' · ')+(x.d>NOW?' · COMING':'');
-  $('ePort').innerHTML=(okId(i.photo)?`<img src="${esc(photoUrl(i.photo))}" alt="Your photo of ${esc(x.n)}" data-zoom="1">`:capSvg(x.s))+`<span class="tag">${okId(i.photo)?'YOUR PHOTO · TAP TO ZOOM':'NO PHOTO YET'}</span>`;
+  const c=catImg(x),slides=[];
+  if(okId(i.photo))slides.push({src:photoUrl(i.photo),full:photoUrl(i.photo),tag:'YOUR PHOTO',cr:'',cls:'uimg'});
+  if(c){slides.push({src:c.f,full:c.f,tag:'CATALOG PHOTO',cr:c.c,cls:'cimg'});for(const g of c.g||[])slides.push({src:g.f,full:g.f,tag:g.k==='packaging'?'PACKAGING':'CATALOG PHOTO',cr:g.c,cls:'cimg'})}
+  if(!mineFirst()&&slides.length>1&&slides[0].tag==='YOUR PHOTO')slides.push(slides.shift());
+  $('ePort').innerHTML=slides.length?`<div class="gal" id="eGal">${slides.map((sl,k)=>`<figure class="slide"><img src="${esc(sl.src)}" alt="${esc(sl.tag.toLowerCase()+' of '+x.n)}" class="${sl.cls}" data-zoom="${esc(sl.full)}"${k?' loading="lazy"':''}><figcaption><span class="tag">${esc(sl.tag)}</span>${sl.cr?`<span class="cr">Photo: ${esc(sl.cr)}</span>`:''}</figcaption></figure>`).join('')}</div>${slides.length>1?`<div class="dots">${slides.map((_,k)=>`<i${k?'':' class="on"'}></i>`).join('')}</div>`:''}`:capSvg(x.s)+`<span class="tag">NO PHOTO YET</span>`;
+  const gal=$('eGal');if(gal&&slides.length>1)gal.addEventListener('scroll',()=>{const k=Math.round(gal.scrollLeft/gal.clientWidth);[...$('ePort').querySelectorAll('.dots i')].forEach((d,j)=>d.classList.toggle('on',j===k))},{passive:true});
   const qn=encodeURIComponent(x.tp?x.br+' '+x.n+' Dragon Ball figure':'S.H.Figuarts '+x.n);
   $('eG').href='https://www.google.com/search?tbm=isch&q='+qn;
   $('eL').href='https://www.ebay.com/sch/i.html?_nkw='+qn;
@@ -440,6 +453,9 @@ function fill(){
     ['Maker',x.tp?x.br:x.t==='C'?'Your entry':'Bandai Spirits (S.H.Figuarts)'],x.no?['Catalog no.','#'+x.no]:null,
     ['Released',fd(x.d)||'—'],['Age',age(x.d)],x.tp?null:['Sold as',TYP[x.t]],['Rarity',x.t==='C'||x.tp?'—':stars(RAR[x.t])+' '+RARN[RAR[x.t]]],
     x.rt?['Launch price','$'+x.rt]:null,
+    IMAGES[x.id]&&IMAGES[x.id].ed?['Edition',IMAGES[x.id].ed]:null,IMAGES[x.id]&&IMAGES[x.id].va?['Variant',IMAGES[x.id].va]:null,
+    IMAGES[x.id]&&IMAGES[x.id].pid?['Product no.',IMAGES[x.id].pid]:null,
+    IMAGES[x.id]&&IMAGES[x.id].jan?['Barcode (JAN)',IMAGES[x.id].jan]:i.bar?['Barcode (you linked)',i.bar]:null,
     (n=>n?['Same character',n+' other release'+(n===1?'':'s')]:null)(all().filter(f=>f.id!==x.id&&sameChar(f,x)).length)
   ]);
   // Valuation from the prices you logged
@@ -525,7 +541,7 @@ $('eCmp').addEventListener('click',()=>{if(cmpIds.includes(cur))cmpIds=cmpIds.fi
 $('eShare').addEventListener('click',async()=>{const x=byId(cur);if(!x)return;const url=SITE+'#fig-'+encodeURIComponent(cur),t=x.n+' on Capsule Vault';
   try{if(navigator.share){await navigator.share({title:t,url});return}}catch(e){if(e&&e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(url);toast('LINK COPIED',x.n)}catch(e){toast('SHARE',url)}});
-$('ePort').addEventListener('click',e=>{const im=e.target.closest('img[data-zoom]');if(!im)return;$('zoomI').src=im.src;$('zoomI').alt=im.alt;$('zoom').classList.add('show')});
+$('ePort').addEventListener('click',e=>{const im=e.target.closest('img[data-zoom]');if(!im)return;$('zoomI').src=im.dataset.zoom||im.src;$('zoomI').alt=im.alt;$('zoom').classList.add('show')});
 const closeZoom=()=>$('zoom').classList.remove('show');
 $('zoom').addEventListener('click',closeZoom);
 $('eDef').addEventListener('change',e=>{const c=e.target.closest('[data-def]');if(!c)return;const d=new Set(it(cur).def||[]);c.checked?d.add(c.dataset.def):d.delete(c.dataset.def);upd(cur,{def:[...d]})});
@@ -893,7 +909,8 @@ function homeMore(L,own){
   const pr=L.filter(x=>{const s2=it(x.id).s;return s2==='pre'||s2==='ship'||(s2==='want'&&x.d>NOW&&x.d<=soonLim)}).sort((a,b)=>(a.d||'').localeCompare(b.d||'')).slice(0,5);
   $('hPre').innerHTML=pr.length?pr.map(x=>{const s2=it(x.id).s;return mini(x,s2==='ship'?'SHIPPING':s2==='pre'?esc(fd(x.d)):'<span class="soon">RELEASES '+esc(fd(x.d)).toUpperCase()+'</span>')}).join(''):emptyLi('Set a figure to Preordered and it shows up here with its release month.');
 }
-function dashCfgUI(){const hid=dashHide();$('dashCfg').innerHTML=DASH.map(([k,l])=>`<label class="chk"><input type="checkbox" data-dk="${k}"${hid.has(k)?'':' checked'}> ${esc(l)}</label>`).join('');$('goalIn').value=(state.dash&&state.dash.goal)||''}
+$('photoPref').addEventListener('change',()=>{state.photoPref=$('photoPref').value==='catalog'?'catalog':null;if(!state.photoPref)delete state.photoPref;persist();render()});
+function dashCfgUI(){$('photoPref').value=mineFirst()?'mine':'catalog';const hid=dashHide();$('dashCfg').innerHTML=DASH.map(([k,l])=>`<label class="chk"><input type="checkbox" data-dk="${k}"${hid.has(k)?'':' checked'}> ${esc(l)}</label>`).join('');$('goalIn').value=(state.dash&&state.dash.goal)||''}
 $('dashCfg').addEventListener('change',e=>{const c=e.target.closest('[data-dk]');if(!c)return;const h=dashHide();c.checked?h.delete(c.dataset.dk):h.add(c.dataset.dk);state.dash=Object.assign({},state.dash,{hide:[...h]});persist()});
 $('goalIn').addEventListener('change',()=>{const n=parseInt($('goalIn').value,10);state.dash=Object.assign({},state.dash,{goal:n>0?Math.min(n,100000):null});persist()});
 
@@ -949,18 +966,32 @@ $('snFile').addEventListener('change',async()=>{
   try{snBlob=await shrink(f)||f}catch(e){snBlob=f}
   const u=URL.createObjectURL(snBlob);$('snPrev').innerHTML=`<img src="${esc(u)}" alt="Your photo">`;
   $('snMsg').textContent=assets?'Now search for the figure below and tap it to save this photo to it.':'Now search for the figure below. Sign in to save the photo to it; without an account only the figure opens.';
+  // If the photo shows a barcode and this browser can read barcodes, use it.
+  if('BarcodeDetector' in window){try{const bd=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});const bmp=await createImageBitmap(f);const r=await bd.detect(bmp);if(r[0]&&r[0].rawValue){$('snBar').value=r[0].rawValue;return barLookup(r[0].rawValue)}}catch(e){}}
   $('snQ').focus();
 });
+let snBar=null;
+function barLookup(code){
+  code=String(code||'').replace(/\D/g,'');
+  if(!/^\d{8}(\d{4,5})?$/.test(code)){$('snBarMsg').textContent='A barcode is 8, 12 or 13 digits.';return}
+  const id=barIndex().get(code)||barIndex().get(code.padStart(13,'0'));
+  if(id){snBar=null;const x=byId(id);$('snBarMsg').textContent=`Barcode ${code} is ${x?x.n:id}.`;$('snQ').value=x?x.n:'';snSearch();return}
+  snBar=code;$('snBarMsg').textContent=`Barcode ${code} isn't linked to a figure yet. Search below and tap the figure to link it, so the next scan finds it.`;$('snQ').focus();snSearch();
+}
+$('snBarGo').addEventListener('click',()=>barLookup($('snBar').value));
+$('snBar').addEventListener('keydown',e=>{if(e.key==='Enter')barLookup($('snBar').value)});
+const ownLine=x=>{const i=it(x.id);if(!HAVE.has(i.s))return '';const n=nCopies(i),c=cost(i);return ` · <b class="owned">YOU OWN ${n>1?n+' COPIES':'THIS'}</b>${c?' · spent '+esc(money(c)):''}${i.cond?' · '+esc(i.cond):''}`};
 function snSearch(){
-  const q=$('snQ').value.trim().toLowerCase();
+  const q=$('snQ').value.trim().toLowerCase();if(/^\d{8,13}$/.test(q))return barLookup(q);
   if(q.length<2){$('snRes').innerHTML='';return}
   const words=q.split(/\s+/);
   const r=all().filter(x=>{const h=(x.n+' '+(x.ch||'')+' '+(x.br||'')+' '+(SER[x.s]||'')).toLowerCase();return words.every(w=>h.includes(w))}).sort((a,b)=>has(b)-has(a)||b.d.localeCompare(a.d)).slice(0,20);
-  $('snRes').innerHTML=r.length?r.map(x=>`<li><button class="mrow" data-sn="${esc(x.id)}"><span class="th">${thumb(x,it(x.id))}</span><span class="mt"><span class="nm">${tpTag(x)}${lineTag(x)}${esc(x.n)}</span><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')}${x.d?' · '+esc(fd(x.d)):''}${has(x)?' · OWNED':''}</span></span><span class="mv">${snBlob&&assets?'SAVE PHOTO':'OPEN'}</span></button></li>`).join(''):emptyLi('No match. Try fewer words, or add it as a new entry in Profile.');
+  $('snRes').innerHTML=r.length?r.map(x=>`<li><button class="mrow" data-sn="${esc(x.id)}"><span class="th">${thumb(x,it(x.id))}</span><span class="mt"><span class="nm">${tpTag(x)}${lineTag(x)}${esc(x.n)}</span><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')}${x.d?' · '+esc(fd(x.d)):''}${ownLine(x)}</span></span><span class="mv">${snBar?'LINK BARCODE':snBlob&&assets?'SAVE PHOTO':'OPEN'}</span></button></li>`).join(''):emptyLi('No match. Try fewer words, or add it as a new entry in Profile.');
 }
 $('snQ').addEventListener('input',snSearch);
 $('snRes').addEventListener('click',async e=>{
   const b=e.target.closest('[data-sn]');if(!b)return;const id=b.dataset.sn;
+  if(snBar){upd(id,{bar:snBar});toast('BARCODE LINKED',snBar);snBar=null;$('snBarMsg').textContent='';}
   if(snBlob&&assets){
     b.querySelector('.mv').textContent='SAVING...';
     try{const a=await uploadPhoto(snBlob);const old=it(id).photo;upd(id,{photo:a.id});if(okId(old)&&old!==a.id)deletePhoto(old);snBlob=null;resetScan('Photo saved.')}

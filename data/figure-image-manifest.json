@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "updated": null,
+  "note": "Catalog photos linked to permanent figure ids. Managed by scripts/import-catalog-images.mjs; do not hand-edit file hashes.",
+  "entries": {}
+}

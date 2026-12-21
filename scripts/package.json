@@ -1,0 +1,13 @@
+{
+  "name": "capsule-vault-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Local tools for the Capsule Vault catalog photo library. Run from the scripts folder.",
+  "scripts": {
+    "images": "node import-catalog-images.mjs",
+    "validate": "node validate-catalog-images.mjs"
+  },
+  "dependencies": {
+    "sharp": "^0.33.5"
+  }
+}

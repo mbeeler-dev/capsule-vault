@@ -575,3 +575,19 @@ table.cmp{border-collapse:separate;border-spacing:0;width:100%;min-width:420px}
 @media(prefers-reduced-motion:no-preference){@keyframes up{from{transform:translateY(40px);opacity:.4}}#scrim.show .sheet{animation:up .22s ease-out}}
 .f{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto auto}
 @media(max-width:600px){.f{grid-template-columns:repeat(6,minmax(0,1fr))}.f .q{grid-column:1/-1}.f select{grid-column:span 2}.f .vw{grid-column:span 3}}
+/* Catalog photos: never cropped, skeleton while loading */
+.cimg{object-fit:contain!important;background:var(--soft,#111)}
+.th .cimg,.gpic .cimg,.sh .pic .cimg{width:100%;height:100%}
+.th img,.gpic img,.sh .pic img{background:linear-gradient(100deg,var(--soft,#111) 40%,color-mix(in srgb,var(--ink) 8%,var(--soft,#111)) 50%,var(--soft,#111) 60%) 0 0/200% 100%}
+@media(prefers-reduced-motion:no-preference){.th img,.gpic img,.sh .pic img{animation:shim 1.4s linear infinite}@keyframes shim{to{background-position:-200% 0}}}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;width:100%;height:100%;scrollbar-width:none}
+.gal::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;margin:0;position:relative;scroll-snap-align:center;display:grid;place-items:center}
+.slide img{width:100%;height:100%;object-fit:contain}
+.slide .uimg{object-fit:cover}
+.slide figcaption{position:absolute;left:8px;right:8px;bottom:8px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none}
+.slide .tag{position:static}
+.slide .cr{font-size:11px;background:rgb(0 0 0/.6);color:#fff;padding:3px 7px;border-radius:6px}
+.port .dots{position:absolute;top:10px;left:0;right:0;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.dots i{width:7px;height:7px;border-radius:50%;background:rgb(255 255 255/.4)}.dots i.on{background:#fff}
+.owned{color:var(--up)}
