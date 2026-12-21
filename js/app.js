@@ -43,17 +43,25 @@ const stars=n=>n?'★'.repeat(n)+'☆'.repeat(4-n):'';
 const okId=v=>typeof v==='string'&&/^[0-9a-f-]{36}\/[\w.-]{1,80}$/.test(v);
 const photoUrl=p=>sb?sb.storage.from('photos').getPublicUrl(p).data.publicUrl:'';
 const fresh=()=>({items:{},custom:[]});
-const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object')s.items=o.items;if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
+const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
 let state=fresh();
 try{const r=localStorage.getItem(KEY);if(r)state=norm(JSON.parse(r))}catch(e){}
 let view='all',year=null,cur=null,ref=null,assets=null,writing=false,again=false,saveT=null;
 const all=()=>CAT.concat(CAT2,TPC,state.custom.map(c=>({id:c.id,no:'',n:c.n,d:c.d||'',t:'C',s:''})));
 const it=id=>state.items[id]||{};
 const today=()=>new Date().toISOString().slice(0,10);
+// Ownership statuses. HAVE = in your hands (counts toward value); GONE = no longer yours.
+const STAT={'':'Not owned',own:'Owned',want:'Wanted',pre:'Preordered',ship:'Awaiting shipment',sale:'For sale',trade:'For trade',sold:'Sold',traded:'Traded',arch:'Archived'};
+const HAVE=new Set(['own','ship','sale','trade']),GONE=new Set(['sold','traded','arch']);
+const has=x=>HAVE.has(it(x.id).s);
+const nCopies=i=>1+(Array.isArray(i.copies)?i.copies.length:0);
+// What you spent: price + shipping + fees, plus any extra copies.
+const cost=i=>(i.paid||0)+(i.shipc||0)+(i.fees||0)+(Array.isArray(i.copies)?i.copies.reduce((a,c)=>a+(+c.p||0),0):0);
+const realized=i=>GONE.has(i.s)&&i.s!=='arch'&&i.soldFor!=null?i.soldFor-cost(i):null;
 const valOf=x=>{const i=it(x.id);const h=i.hist||[];return i.val!=null?i.val:(h.length?h[h.length-1][1]:null)};
 const capSvg=(s,big)=>`<svg viewBox="0 0 16 16" style="color:${SCOL[s]||SCOL['']}" aria-hidden="true"><use href="#cap"/></svg>`;
 // What an owned figure is worth in your records: latest logged value x copies, or what you paid if nothing is logged.
-const worth=x=>{const i=it(x.id),v=valOf(x);return v!=null?v*(i.qty||1):(i.paid||0)};
+const worth=x=>{const i=it(x.id),v=valOf(x);return v!=null?v*nCopies(i):cost(i)};
 const isDeal=x=>{const i=it(x.id);if(i.s!=='want'||i.target==null)return false;const v=valOf(x);return v!=null&&v<=i.target};
 const retail=x=>{const m=it(x.id).msrp;return m!=null?m:(x.rt??null)};
 const lineTag=x=>{const k=lineOf(x);return k==='db'||x.tp?'':`<span class="ltag" style="--lc:${LINES[k].c}">${esc(LINES[k].n)}</span>`};
@@ -105,7 +113,7 @@ const toHex=s=>[...new TextEncoder().encode(s)].map(b=>b.toString(16).padStart(2
 const fromHex=h=>{try{return new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x=>parseInt(x,16))))}catch(e){return null}};
 const scLink=()=>myUid?SITE+'#sc-'+myUid:'';
 function scDoc(){
-  const L=all().filter(x=>it(x.id).s==='own').sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));
+  const L=all().filter(x=>has(x)).sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));
   const vals=!!(state.sc&&state.sc.vals);let total=0;
   const figs=L.map(x=>{const i=it(x.id),v=valOf(x);if(v!=null)total+=v;const f={n:x.n,d:x.d||'',s:x.s||''};if(vals&&v!=null)f.v=v;if(okId(i.photo))f.p=i.photo;return f});
   const d={name:(state.sc&&state.sc.name)||'',count:figs.length,figs,updated:new Date().toISOString().slice(0,10)};
@@ -165,22 +173,25 @@ window.addEventListener('hashchange',route);
 $('spBack').addEventListener('click',()=>{location.hash='';route();render()});
 
 function stats(){
-  const L=all();let own=0,ownTp=0,paid=0,val=0,want=0,soon=0,deal=0;
-  for(const x of L){const i=it(x.id);if(x.d>NOW)soon++;if(i.s==='want')want++;if(isDeal(x))deal++;if(i.s==='own'){if(x.tp)ownTp++;else own++;paid+=i.paid||0;val+=worth(x)}}
+  const L=all();let own=0,ownTp=0,paid=0,val=0,want=0,soon=0,deal=0,copies=0,real=0;
+  for(const x of L){const i=it(x.id);if(x.d>NOW)soon++;if(i.s==='want')want++;if(isDeal(x))deal++;if(HAVE.has(i.s)){if(x.tp)ownTp++;else own++;paid+=cost(i);val+=worth(x);copies+=nCopies(i)}const rz=realized(i);if(rz!=null)real+=rz}
   // The headline counts every figure you own; third-party ones are called out separately.
-  $('sOwn').textContent=String(own+ownTp);$('sOwnL').textContent='FIGURES OWNED';
+  $('sOwn').textContent=String(own+ownTp);$('sOwnL').textContent='UNIQUE FIGURES';
+  $('sCopies').textContent=String(copies);$('sReal').textContent=(real>0?'+':'')+money(real);$('sRealBox').className='st'+(real>0?' g':real<0?' r':'');
   $('sVal').textContent=money(val);$('sPaid').textContent=money(paid);
   const g=val-paid;$('sGain').textContent=(g>0?'+':'')+money(g);
   $('sGainBox').className='st'+(g>0?' g':g<0?' r':'');
   const LL=L.filter(inLine);
-  $('cAll').textContent=LL.filter(x=>!x.tp).length;$('cTp').textContent=TPC.length;$('cOwn').textContent=LL.filter(x=>it(x.id).s==='own').length;$('cWant').textContent=want;$('cSoon').textContent=soon;
+  $('cAll').textContent=LL.filter(x=>!x.tp).length;$('cTp').textContent=TPC.length;$('cOwn').textContent=LL.filter(x=>has(x)).length;$('cWant').textContent=want;$('cSoon').textContent=soon;
+  let hist=0,pre=0,swap=0;for(const x of LL){const st=it(x.id).s;if(GONE.has(st))hist++}for(const x of L){const st=it(x.id).s;if(st==='pre'||st==='ship')pre++;if(st==='sale'||st==='trade')swap++}
+  $('cHist').textContent=hist;$('cPre').textContent=pre;$('cSwap').textContent=swap;$('cCmp').textContent=cmpIds.length||'';$('sWant').textContent=String(want);
   $('cDeal').textContent=deal;$('tDeal').classList.toggle('hot',deal>0);
   return L;
 }
 function timeline(L){
   const ys={};for(let y=2009;y<=2027;y++)ys[y]={n:0,o:0};
   const tv=view==='tp';L=L.filter(x=>!!x.tp===tv&&inLine(x));
-  for(const x of L){const y=+String(x.d).slice(0,4);if(ys[y]){ys[y].n++;if(it(x.id).s==='own')ys[y].o++}}
+  for(const x of L){const y=+String(x.d).slice(0,4);if(ys[y]){ys[y].n++;if(has(x))ys[y].o++}}
   const max=Math.max(...Object.values(ys).map(v=>v.n),1);
   const keys=Object.keys(ys);
   $('yrs').innerHTML=keys.map(y=>{const v=ys[y];return `<button class="yr${year===y?' on':''}" data-y="${y}" aria-label="${y}: ${v.n} releases, ${v.o} owned"><span class="n">${v.n}</span><span class="b" style="height:${v.n/max*100}%"><span class="o" style="height:${v.n?v.o/v.n*100:0}%"></span></span></button>`}).join('');
@@ -194,7 +205,11 @@ function list(L){
     if(view==='all'&&x.tp)return false;
     if(tv&&!x.tp)return false;
     if(tv&&fb&&x.br!==fb)return false;
-    if(view==='own'&&i.s!=='own')return false;
+    if(view==='own'&&!HAVE.has(i.s))return false;
+    if(view==='pre'&&!(i.s==='pre'||i.s==='ship'))return false;
+    if(view==='hist'&&!GONE.has(i.s))return false;
+    if(view==='swap'&&!(i.s==='sale'||i.s==='trade'))return false;
+    if((view==='all'||view==='tp')&&i.s==='arch'&&!q)return false;
     if(view==='want'&&i.s!=='want')return false;
     if(view==='soon'&&!(x.d>NOW))return false;
     if(view==='deal'&&!isDeal(x))return false;
@@ -208,8 +223,8 @@ function list(L){
   $('list').innerHTML=r.map(x=>{const i=it(x.id),v=valOf(x);let vh='';
     if(v!=null){const d=i.paid!=null?v-i.paid:null;vh=esc(money2(v))+(d!=null&&d!==0?`<small class="${d>0?'up':'dn'}">${d>0?'+':'-'}${esc(money(Math.abs(d)))}</small>`:'')}
     else if(i.s==='want'&&i.target!=null)vh=`<small>target ${esc(money2(i.target))}</small>`;
-    const soon=(x.d>NOW?' · <span class="soon">COMING</span>':'')+(isDeal(x)?'<span class="deal">DEAL</span>':'');
-    return `<li class="row" data-id="${esc(x.id)}"><button class="open" data-act="open"><span class="th">${thumb(x,i)}</span><span class="nm">${tpTag(x)}${line!=='db'||scr!=='col'?lineTag(x):''}${esc(x.n)}</span><span class="meta">${esc(fd(x.d))} · ${x.tp?esc(x.br)+(x.ch?' · '+esc(x.ch):''):esc(SER[x.s]||'Your entry')+' · '+`<span class="stars" title="${RARN[RAR[x.t]]}">${stars(RAR[x.t])}</span>`}${soon}</span></button><span class="val">${vh}</span><span class="tg"><button class="own" data-act="own" aria-pressed="${i.s==='own'}">OWN</button><button class="want" data-act="want" aria-pressed="${i.s==='want'}">WANT</button></span></li>`}).join('');
+    const soon=(x.d>NOW?' · <span class="soon">COMING</span>':'')+(isDeal(x)?'<span class="deal">DEAL</span>':'')+(i.s&&i.s!=='own'&&i.s!=='want'?`<span class="stag">${esc(STAT[i.s].toUpperCase())}</span>`:'')+(i.fav?' <span class="star" title="Grail">★</span>':'');
+    return `<li class="row${selMode&&sel.has(x.id)?' picked':''}" data-id="${esc(x.id)}">${selMode?`<input type="checkbox" class="pick" data-act="pick" aria-label="Select ${esc(x.n)}"${sel.has(x.id)?' checked':''}>`:''}<button class="open" data-act="open"><span class="th">${thumb(x,i)}</span><span class="nm">${tpTag(x)}${line!=='db'||scr!=='col'?lineTag(x):''}${esc(x.n)}</span><span class="meta">${esc(fd(x.d))} · ${x.tp?esc(x.br)+(x.ch?' · '+esc(x.ch):''):esc(SER[x.s]||'Your entry')+' · '+`<span class="stars" title="${RARN[RAR[x.t]]}">${stars(RAR[x.t])}</span>`}${soon}</span></button><span class="val">${vh}</span><span class="tg"><button class="own" data-act="own" aria-pressed="${HAVE.has(i.s)}">OWN</button><button class="want" data-act="want" aria-pressed="${i.s==='want'}">WANT</button></span></li>`}).join('');
 }
 const CHARS=[
   ['Son Goku',n=>/goku/i.test(n)&&!/goku black/i.test(n)],
@@ -233,7 +248,7 @@ const CHL=Object.assign({db:CHARS},CHL_OTHER);
 const ALLCHARS=Object.values(CHL).flat();
 const charsFor=()=>line==='all'?ALLCHARS:CHL[line];
 function achievements(L){
-  const owned=L.filter(x=>it(x.id).s==='own');
+  const owned=L.filter(x=>has(x));
   let val=0,doubled=0,dayOne=0;
   for(const x of owned){const i=it(x.id),v=valOf(x);val+=worth(x);if(v!=null&&i.paid&&v>=2*i.paid)doubled=1;if(i.date&&x.d&&i.date.slice(0,7)===x.d)dayOne=1}
   const logs=Object.values(state.items).reduce((a,i)=>a+((i.hist||[]).length),0);
@@ -241,7 +256,7 @@ function achievements(L){
   const series=new Set(owned.map(x=>x.s).filter(Boolean)).size;
   const maxChar=Math.max(0,...ALLCHARS.map(([,f])=>owned.filter(x=>!x.tp&&f(x.n)).length));
   const ys={};for(const x of L){if(!x.d||x.d>NOW||x.t==='C'||x.tp)continue;const y=x.d.slice(0,4);(ys[y]=ys[y]||[]).push(x)}
-  const fullYear=Object.values(ys).some(a=>a.length>=2&&a.every(x=>it(x.id).s==='own'))?1:0;
+  const fullYear=Object.values(ys).some(a=>a.length>=2&&a.every(x=>has(x)))?1:0;
   const c=t=>owned.filter(x=>x.t===t).length;
   return [
     ['first','FIRST CAPSULE','Own your first figure',owned.length,1],
@@ -287,18 +302,24 @@ function badges(L,A){
   $('bSum').textContent=`BADGES · ${n} OF ${A.length} UNLOCKED`;
   $('bgrid').innerHTML=A.map(a=>`<div class="bdg ${a.got?'got':'lock'}"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#medal"/></svg><div><b>${esc(a.name)}</b><span>${esc(a.desc)}</span><div class="prog" title="${a.cur} of ${a.goal}"><i style="width:${a.cur/a.goal*100}%"></i></div><span>${a.got?'Unlocked':esc(a.isMoney?money(a.cur)+' of '+money(a.goal):a.cur+' of '+a.goal)}</span></div></div>`).join('');
   const cat=L.filter(x=>x.t!=='C'&&!x.tp&&inLine(x));
-  $('chars').innerHTML=charsFor().map(([name,f])=>{const all=cat.filter(x=>f(x.n)),o=all.filter(x=>it(x.id).s==='own').length;return `<button class="chr${o&&o===all.length?' done':''}" data-c="${esc(name)}"><span>${esc(name)}</span><span class="prog"><i style="width:${all.length?o/all.length*100:0}%"></i></span><em>${o}/${all.length}</em></button>`}).join('');
+  $('chars').innerHTML=charsFor().map(([name,f])=>{const all=cat.filter(x=>f(x.n)),o=all.filter(x=>has(x)).length;return `<button class="chr${o&&o===all.length?' done':''}" data-c="${esc(name)}"><span>${esc(name)}</span><span class="prog"><i style="width:${all.length?o/all.length*100:0}%"></i></span><em>${o}/${all.length}</em></button>`}).join('');
 }
+let shSel='';
 function shelfView(L){
-  const o=L.filter(x=>it(x.id).s==='own'&&inLine(x)).sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));
+  const sh=state.shelves||[];if(shSel&&!sh.some(z=>z.id===shSel))shSel='';
+  $('shChips').innerHTML=`<button class="lchip" data-sh="" aria-pressed="${!shSel}" style="--lc:var(--acc)"><i></i>All owned</button>`+sh.map(z=>`<button class="lchip" data-sh="${esc(z.id)}" aria-pressed="${shSel===z.id}" style="--lc:var(--acc)"><i></i>${esc(z.n)} <em>${z.ids.length}</em></button>`).join('');
+  $('shRen').classList.toggle('hide',!shSel);$('shDel').classList.toggle('hide',!shSel);
+  const cur_=sh.find(z=>z.id===shSel);
+  const o=(cur_?cur_.ids.map(byId).filter(Boolean):L.filter(x=>has(x)&&inLine(x))).sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));
   let val=0;for(const x of o)val+=worth(x);
   $('shSum').textContent=o.length?`${o.length} figure${o.length===1?'':'s'} on display · worth ${money(val)} · oldest first`:'';
+  if(cur_&&!o.length){$('shSum').textContent='';$('shelf').innerHTML=`<p class="empty" style="grid-column:1/-1">THIS SHELF IS EMPTY. Open a figure and tick this shelf under SHELVES, or use SELECT in the Roster.</p>`;return}
   $('shelf').innerHTML=o.length?o.map(x=>{const i=it(x.id),v=valOf(x);return `<button class="sh" data-id="${esc(x.id)}" aria-label="${esc(x.n)}"><span class="pic">${thumb(x,i)}</span><span class="cap">${esc(x.n)}</span><span class="pv">${v!=null?esc(money2(v)):'&nbsp;'}</span></button>`}).join(''):`<p class="empty" style="grid-column:1/-1">YOUR SHELF IS EMPTY. Tap OWN on figures in the roster to put them on display.</p>`;
 }
 /* ---------- Screens (bottom navigation) ---------- */
 let scr='home';
 const SCR={home:'scrHome',col:'scrBrowse',disc:'scrBrowse',scan:'scrScan',prof:'scrProf'};
-const DEFV={col:'all',disc:'want'};
+const DEFV={col:'all',disc:'deal'};
 function setScr(s,v){
   if(!SCR[s])s='home';
   if(s!==scr){scr=s;year=null}
@@ -314,18 +335,19 @@ function render(){
   if(br){
     for(const t of $('tabs').children)t.classList.toggle('hide',t.dataset.scr!==scr||(t.dataset.v==='tp'&&line!=='db'&&line!=='all'));
     for(const t of $('tabs').querySelectorAll('[data-v]'))t.setAttribute('aria-pressed',String(t.dataset.v===view));
-    $('brT').textContent=scr==='col'?'COLLECTION':'DISCOVER';
+    $('brT').textContent=scr==='col'?'VAULT':'DISCOVER';
     $('lines').classList.toggle('hide',scr!=='col');$('tlBox').classList.toggle('hide',scr!=='col');
     linesUI();if(scr==='col')timeline(L);
     $('catNote').textContent=scr==='col'?CATNOTE[line]||'':'';
   }
   if(scr==='home')home(L);
-  if(scr==='prof')badges(L,A);
-  const sv=view==='shelf',av=view==='ai';
-  $('list').classList.toggle('hide',sv||av);$('vShelf').classList.toggle('hide',!sv);$('vAi').classList.toggle('hide',!av);$('fbox').classList.toggle('hide',sv||av);
+  if(scr==='prof'){badges(L,A);dashCfgUI()}
+  const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',panel=sv||av||cv||mv;
+  $('list').classList.toggle('hide',panel);$('vShelf').classList.toggle('hide',!sv);$('vAi').classList.toggle('hide',!av);$('vChars').classList.toggle('hide',!cv);$('vCmp').classList.toggle('hide',!mv);$('fbox').classList.toggle('hide',panel);
+  $('bulk').classList.toggle('hide',!selMode||panel||!br);
   const tv=view==='tp';$('tpNote').classList.toggle('hide',!tv);$('fb').classList.toggle('hide',!tv);$('ft').classList.toggle('hide',tv);
   
-  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else list(L)}
+  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else if(cv)badges(L,A);else if(mv)cmpView();else list(L)}
   checkBadges(A);
 }
 function setView(v){view=v;render()}
@@ -361,7 +383,7 @@ function wishPick(){
 }
 
 function upd(id,patch){
-  if(patch.s==='own'&&!it(id).added)patch=Object.assign({added:today()},patch);
+  if(HAVE.has(patch.s)&&!it(id).added)patch=Object.assign({added:today()},patch);
   const i=Object.assign({},it(id),patch);
   for(const k in i)if(i[k]===null||i[k]===''||(Array.isArray(i[k])&&!i[k].length))delete i[k];
   if(Object.keys(i).length)state.items[id]=i;else delete state.items[id];
@@ -388,51 +410,96 @@ function chart(){
 }
 const ro=new ResizeObserver(chart);ro.observe($('eFig'));
 
+const DEF=[['paint','Paint defects'],['scratch','Scratches'],['loose','Loose joints'],['broken','Broken joints'],['missing','Missing parts'],['yellow','Yellowing / discoloration']];
+const ACCST={inc:'Included',miss:'Missing',dmg:'Damaged',repl:'Replaced',cust:'Custom'};
+const CONDS=['Sealed / MISB','Opened, complete','Loose','Missing parts'];
+let cmpIds=[];try{const v=JSON.parse(localStorage.getItem('capsule-vault-cmp')||'[]');if(Array.isArray(v))cmpIds=v.filter(x=>typeof x==='string').slice(0,4)}catch(e){}
+const saveCmp=()=>{try{localStorage.setItem('capsule-vault-cmp',JSON.stringify(cmpIds))}catch(e){}};
+const median=a=>{const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+const kv=rows=>rows.filter(r=>r).map(([k,val])=>`<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('');
 function fill(){
   const x=all().find(f=>f.id===cur);if(!x)return close();const i=it(cur);
   $('eName').textContent=x.n;
   $('eMeta').textContent=(x.tp?[x.br,x.no?'#'+x.no:'',fd(x.d),SER[x.s],x.ch,'3rd party']:[x.no?'#'+x.no:'',fd(x.d),SER[x.s]||'Your entry',TYP[x.t]]).filter(Boolean).join(' · ')+(x.d>NOW?' · COMING':'');
-  $('ePort').innerHTML=(okId(i.photo)?`<img src="${esc(photoUrl(i.photo))}" alt="Your photo of ${esc(x.n)}">`:capSvg(x.s))+`<span class="tag">${okId(i.photo)?'YOUR PHOTO':'NO PHOTO YET'}</span>`;
+  $('ePort').innerHTML=(okId(i.photo)?`<img src="${esc(photoUrl(i.photo))}" alt="Your photo of ${esc(x.n)}" data-zoom="1">`:capSvg(x.s))+`<span class="tag">${okId(i.photo)?'YOUR PHOTO · TAP TO ZOOM':'NO PHOTO YET'}</span>`;
   const qn=encodeURIComponent(x.tp?x.br+' '+x.n+' Dragon Ball figure':'S.H.Figuarts '+x.n);
   $('eG').href='https://www.google.com/search?tbm=isch&q='+qn;
+  $('eL').href='https://www.ebay.com/sch/i.html?_nkw='+qn;
   $('eB').href='https://www.ebay.com/sch/i.html?_nkw='+qn+'&LH_Sold=1&LH_Complete=1';
   $('eUp').classList.toggle('hide',!assets);$('eRm').classList.toggle('hide',!assets||!okId(i.photo));
   if(!assets)$('eUpMsg').textContent=sb?'Sign in to upload photos.':'Photo uploads need the cloud setup from the README.';else $('eUpMsg').textContent='';
-  const v=valOf(x),p=i.paid,h=i.hist||[];
-  $('eLv').textContent=v!=null?money2(v):'--';
-  const hp=$('eHp');
-  if(v!=null&&p){const r=v/p;hp.classList.toggle('neg',r<1);hp.firstElementChild.style.width=Math.min(100,Math.max(4,r>=1?50+Math.min(50,(r-1)*50):r*50))+'%';$('eHpT').textContent=(v-p>=0?'+':'-')+money(Math.abs(v-p))+' ('+pct(v/p-1)+') vs what you paid'}
+  // Quick actions
+  $('eStat').value=i.s||'';
+  $('eFav').setAttribute('aria-pressed',String(!!i.fav));$('eCmp').setAttribute('aria-pressed',String(cmpIds.includes(cur)));
+  const nc=nCopies(i);
+  $('eOwnNote').textContent=HAVE.has(i.s)?`In your vault${nc>1?' · '+nc+' copies':''}${i.spot?' · stored in '+i.spot:''}`:i.s==='pre'?'You preordered this.':GONE.has(i.s)?STAT[i.s]+(i.soldOn?' on '+fdd(i.soldOn):''):i.s==='want'?'On your wishlist.':'';
+  for(const el of document.querySelectorAll('#scrim .sold'))el.classList.toggle('hide',!(i.s==='sold'||i.s==='traded'));
+  // Catalog info: only what the catalog actually has
+  $('eCat').innerHTML=kv([
+    ['Name',x.n],x.ch?['Character',x.ch]:null,['Line',x.tp?'Dragon Ball (3rd party)':LINES[lineOf(x)].n],x.s?['Series',SER[x.s]]:null,
+    ['Maker',x.tp?x.br:x.t==='C'?'Your entry':'Bandai Spirits (S.H.Figuarts)'],x.no?['Catalog no.','#'+x.no]:null,
+    ['Released',fd(x.d)||'—'],['Age',age(x.d)],x.tp?null:['Sold as',TYP[x.t]],['Rarity',x.t==='C'||x.tp?'—':stars(RAR[x.t])+' '+RARN[RAR[x.t]]],
+    x.rt?['Launch price','$'+x.rt]:null,
+    (n=>n?['Same character',n+' other release'+(n===1?'':'s')]:null)(all().filter(f=>f.id!==x.id&&sameChar(f,x)).length)
+  ]);
+  // Valuation from the prices you logged
+  const v=valOf(x),p=cost(i),h=(i.hist||[]).filter(q=>Array.isArray(q));
+  const cut=new Date(Date.now()-180*864e5).toISOString().slice(0,10);
+  const recent=h.filter(q=>q[0]>=cut).map(q=>q[1]);
+  const srcs=[...new Set(h.map(q=>q[2]).filter(Boolean))];
+  $('eValP').innerHTML=h.length?kv([
+    ['Latest logged',money2(h[h.length-1][1])+' · '+fdd(h[h.length-1][0])],
+    recent.length?['Median, last 6 months',money2(median(recent))]:null,
+    recent.length>1?['Range, last 6 months',money2(Math.min(...recent))+' – '+money2(Math.max(...recent))]:null,
+    ['Prices logged',h.length+' total · '+recent.length+' in last 6 months'],
+    ['Confidence',recent.length>=6?'High':recent.length>=3?'Moderate':'Low (log more sales)'],
+    srcs.length?['Sources',srcs.join(', ')]:null
+  ])+`<p class="note">From prices you logged yourself, not live market data.</p>`:`<p class="note">No prices logged yet. Check SOLD LISTINGS and log a few recent sales below to build a valuation.</p>`;
+  $('eLv').textContent=v!=null?money2(v*(HAVE.has(i.s)?nc:1)):'--';
+  const hp=$('eHp'),pv=v!=null?v*(HAVE.has(i.s)?nc:1):null;
+  if(pv!=null&&p){const r=pv/p;hp.classList.toggle('neg',r<1);hp.firstElementChild.style.width=Math.min(100,Math.max(4,r>=1?50+Math.min(50,(r-1)*50):r*50))+'%';$('eHpT').textContent=(pv-p>=0?'+':'-')+money(Math.abs(pv-p))+' ('+pct(pv/p-1)+') vs what you spent'}
   else{hp.classList.remove('neg');hp.firstElementChild.style.width='0%';$('eHpT').textContent=v==null?'Log a value to charge the power level.':'Add what you paid to see gain or loss.'}
-  const today=new Date().toISOString().slice(0,10);
-  const held=i.date?Math.max(0,Math.round((Date.parse(today)-Date.parse(i.date))/864e5)):null;
-  const ann=held&&held>=30&&p&&v!=null?Math.pow(v/p,365/held)-1:null;
+  const held=i.date?Math.max(0,Math.round((Date.parse(today())-Date.parse(i.date))/864e5)):null;
+  const ann=held&&held>=30&&p&&pv!=null?Math.pow(pv/p,365/held)-1:null;
   const vs=h.map(q=>q[1]);
-  const owned=all().filter(f=>it(f.id).s==='own'&&valOf(f)!=null).sort((a,b)=>valOf(b)-valOf(a));
-  const rank=owned.findIndex(f=>f.id===cur);
-  const rows=[
-    ['Released',fd(x.d)||'—'],['Age',age(x.d)],
-    x.tp?['Maker',x.br]:['Sold as',TYP[x.t]],['Rarity',x.t==='C'||x.tp?'—':stars(RAR[x.t])+' '+RARN[RAR[x.t]]],
-    ['Original retail',retail(x)!=null?money2(retail(x))+(i.msrp==null&&x.rt?' (launch price)':''):'—'],['Value vs retail',retail(x)&&v!=null?pct(v/retail(x)-1):'—'],
+  const owned=all().filter(f=>has(f)&&valOf(f)!=null).sort((a,b)=>valOf(b)-valOf(a));
+  const rank=owned.findIndex(f=>f.id===cur);const rz=realized(i);
+  $('eKv').innerHTML=kv([
+    ['Original retail',retail(x)!=null?money2(retail(x))+(i.msrp==null&&x.rt?' (launch)':''):'—'],['Value vs retail',retail(x)&&v!=null?pct(v/retail(x)-1):'—'],
+    ['Total spent',p?money2(p):'—'],['Copies',String(nc)],
     ['Days owned',held!=null?held.toLocaleString():'—'],['Yearly return',ann!=null?pct(ann):'—'],
     ['All-time high',vs.length?money2(Math.max(...vs)):'—'],['All-time low',vs.length?money2(Math.min(...vs)):'—'],
-    ['Change since 1st log',vs.length>1?pct(vs[vs.length-1]/vs[0]-1):'—'],['Prices logged',String(vs.length)],
-    ['Copies',String(i.qty||1)],['Stored in',i.spot||'—'],
-    ['Rank in your vault',rank>=0?'#'+(rank+1)+' of '+owned.length:'—'],['Gap to target',i.target!=null&&v!=null?(v-i.target>0?money(v-i.target)+' over':money(i.target-v)+' under'):'—']
-  ];
-  $('eKv').innerHTML=rows.map(([k,val])=>`<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('');
-  for(const b of $('eSeg').children)b.setAttribute('aria-pressed',String((i.s||'')===b.dataset.s));
-  $('ePaid').value=i.paid??'';$('eVal').value=i.val??'';$('eMsrp').value=i.msrp??'';$('eMsrp').placeholder=x.rt?String(x.rt):'';$('eCond').value=i.cond||'';$('eDate').value=i.date||'';$('eTarget').value=i.target??'';$('eQty').value=i.qty??'';$('eShop').value=i.shop||'';$('eSpot').value=i.spot||'';$('eNotes').value=i.notes||'';
-  $('eHist').innerHTML=h.map((q,k)=>`<li><span>${esc(q[0])}</span><span>${esc(money2(q[1]))} <button data-k="${k}" aria-label="Remove entry">✕</button></span></li>`).reverse().join('');
+    ['Change since 1st log',vs.length>1?pct(vs[vs.length-1]/vs[0]-1):'—'],['Rank in your vault',rank>=0?'#'+(rank+1)+' of '+owned.length:'—'],
+    ['Gap to target',i.target!=null&&v!=null?(v-i.target>0?money(v-i.target)+' over':money(i.target-v)+' under'):'—'],rz!=null?['Realized gain',(rz>=0?'+':'-')+money(Math.abs(rz))]:['Stored in',i.spot||'—']
+  ]);
+  const setv=(id,val)=>{const el=$(id);if(document.activeElement!==el)el.value=val??''};
+  setv('ePaid',i.paid);setv('eShipc',i.shipc);setv('eFees',i.fees);setv('eVal',i.val);setv('eMsrp',i.msrp);$('eMsrp').placeholder=x.rt?String(x.rt):'';
+  setv('eTarget',i.target);setv('eDate',i.date);setv('eShop',i.shop);setv('eSpot',i.spot);$('eCond').value=i.cond||'';$('ePack').value=i.pack||'';
+  setv('eSoldFor',i.soldFor);setv('eSoldOn',i.soldOn);setv('eMods',i.mods);setv('eNotes',i.notes);
+  $('eHist').innerHTML=h.map((q,k)=>`<li><span>${esc(q[0])}${q[2]?' · '+esc(q[2]):''}</span><span>${esc(money2(q[1]))} <button data-k="${k}" aria-label="Remove entry">✕</button></span></li>`).reverse().join('');
+  const df=new Set(Array.isArray(i.def)?i.def:[]);
+  $('eDef').innerHTML=DEF.map(([k,l])=>`<label class="chk"><input type="checkbox" data-def="${k}"${df.has(k)?' checked':''}> ${esc(l)}</label>`).join('');
+  const acc=Array.isArray(i.acc)?i.acc:[];
+  $('eAcc').innerHTML=acc.length?acc.map((a,k)=>`<li><span>${esc(a[0])}</span><select class="inp" data-acc="${k}" aria-label="Status of ${esc(a[0])}">${Object.entries(ACCST).map(([s2,l])=>`<option value="${s2}"${a[1]===s2?' selected':''}>${l}</option>`).join('')}</select><button class="x" data-accrm="${k}" aria-label="Remove ${esc(a[0])}">✕</button></li>`).join('')+`<li class="note">${acc.filter(a=>a[1]==='inc'||a[1]==='repl'||a[1]==='cust').length} of ${acc.length} accounted for</li>`:'';
+  const cps=Array.isArray(i.copies)?i.copies:[];
+  $('eCopN').textContent=cps.length?`(${cps.length})`:'';
+  $('eCop').innerHTML=cps.map((c,k)=>`<li class="win"><b>Copy ${k+2}</b><div class="grid2"><label class="fl">Paid ($)<input class="inp" type="number" inputmode="decimal" min="0" step="0.01" data-cp="${k}" data-f="p" value="${esc(c.p??'')}"></label><label class="fl">Bought on<input class="inp" type="date" data-cp="${k}" data-f="d" value="${esc(c.d||'')}"></label><label class="fl">Condition<select class="inp" data-cp="${k}" data-f="c"><option value="">—</option>${CONDS.map(o=>`<option${c.c===o?' selected':''}>${o}</option>`).join('')}</select></label></div><label class="fl">Notes<input class="inp" maxlength="200" data-cp="${k}" data-f="n" value="${esc(c.n||'')}"></label><button class="pbtn" data-cprm="${k}">REMOVE COPY</button></li>`).join('');
+  const sh=state.shelves||[];
+  $('eShelves').innerHTML=sh.length?sh.map(z=>`<label class="chk"><input type="checkbox" data-shelf="${esc(z.id)}"${z.ids.includes(cur)?' checked':''}> ${esc(z.n)}</label>`).join(''):'<p class="note" style="margin:0">Make shelves in Vault → Shelves, then add figures to them here.</p>';
   $('eDel').classList.toggle('hide',x.t!=='C');
   chart();
 }
+// Same character, for comparing and "other releases": match the first word group of the name.
+function charKey(x){if(x.ch)return x.ch.toLowerCase().replace(/\s*\(.*$/,'');const g=ALLCHARS.find(([,f])=>f(x.n));return g?g[0]:null}
+function sameChar(a,b){const k=charKey(b);return !!k&&charKey(a)===k}
 function open(id){viewed(id);cur=id;$('scrim').classList.add('show');fill();setTimeout(()=>{chart();$('eX').focus()},30)}
 function close(){$('scrim').classList.remove('show');cur=null;render()}
 
 $('list').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const id=b.closest('.row').dataset.id;const a=b.dataset.act;
-  if(a==='open')return open(id);
-  const x=all().find(f=>f.id===id),off=it(id).s===a;
+  if(a==='open')return selMode?togglePick(id):open(id);
+  if(a==='pick')return togglePick(id);
+  const x=all().find(f=>f.id===id),off=a==='own'?HAVE.has(it(id).s):it(id).s===a;
   snap((off?'Removed from ':'Added to ')+(a==='own'?'owned':'wishlist')+': '+(x?x.n:''));
   upd(id,{s:off?null:a});render();
 });
@@ -451,13 +518,32 @@ fsOpts();
 $('fb').innerHTML+=BRANDS.map(b=>`<option value="${esc(b)}">${esc(b)} (${TPC.filter(x=>x.br===b).length})</option>`).join('');
 $('ft').innerHTML+=Object.entries(TYP).filter(([k])=>k!=='3P').map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 
-$('eSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=b.dataset.s||null;if((it(cur).s||null)===s)return;snap(s==='own'?'Marked as owned':s==='want'?'Moved to wishlist':'No longer tracked');upd(cur,{s});fill()});
-[['eQty','qty',v=>{const n=parseInt(v,10);return n>1?Math.min(n,999):null}],['eShop','shop',v=>v.trim().slice(0,80)||null],['eSpot','spot',v=>v.trim().slice(0,80)||null],['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&it(cur).s!=='own')upd(cur,{s:'own'});fill()}));
-$('eLogB').addEventListener('click',()=>{const v=num($('eLog').value);if(v==null)return $('eLog').focus();snap('Logged '+money2(v));const h=(it(cur).hist||[]).slice();h.push([new Date().toISOString().slice(0,10),v]);upd(cur,{hist:h.slice(-60),val:v});$('eLog').value='';fill()});
+$('eStat').innerHTML=Object.entries(STAT).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+$('eStat').addEventListener('change',()=>{const s2=$('eStat').value||null;snap('Status: '+STAT[s2||'']);const pt={s:s2};if((s2==='sold'||s2==='traded')&&!it(cur).soldOn)pt.soldOn=today();upd(cur,pt);fill()});
+$('eFav').addEventListener('click',()=>{const f=!it(cur).fav;upd(cur,{fav:f||null});fill()});
+$('eCmp').addEventListener('click',()=>{if(cmpIds.includes(cur))cmpIds=cmpIds.filter(x=>x!==cur);else{cmpIds.push(cur);if(cmpIds.length>4)cmpIds.shift()}saveCmp();fill();toast('COMPARE',cmpIds.length+' figure'+(cmpIds.length===1?'':'s')+' · see Discover → Compare')});
+$('eShare').addEventListener('click',async()=>{const x=byId(cur);if(!x)return;const url=SITE+'#fig-'+encodeURIComponent(cur),t=x.n+' on Capsule Vault';
+  try{if(navigator.share){await navigator.share({title:t,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(url);toast('LINK COPIED',x.n)}catch(e){toast('SHARE',url)}});
+$('ePort').addEventListener('click',e=>{const im=e.target.closest('img[data-zoom]');if(!im)return;$('zoomI').src=im.src;$('zoomI').alt=im.alt;$('zoom').classList.add('show')});
+const closeZoom=()=>$('zoom').classList.remove('show');
+$('zoom').addEventListener('click',closeZoom);
+$('eDef').addEventListener('change',e=>{const c=e.target.closest('[data-def]');if(!c)return;const d=new Set(it(cur).def||[]);c.checked?d.add(c.dataset.def):d.delete(c.dataset.def);upd(cur,{def:[...d]})});
+const accAdd=()=>{const n=$('eAccIn').value.trim().slice(0,60);if(!n)return $('eAccIn').focus();const a=(it(cur).acc||[]).slice();if(a.length>=60)return;a.push([n,'inc']);upd(cur,{acc:a});$('eAccIn').value='';fill();$('eAccIn').focus()};
+$('eAccAdd').addEventListener('click',accAdd);$('eAccIn').addEventListener('keydown',e=>{if(e.key==='Enter')accAdd()});
+$('eAcc').addEventListener('change',e=>{const c=e.target.closest('[data-acc]');if(!c)return;const a=(it(cur).acc||[]).map(r=>r.slice());if(a[+c.dataset.acc]&&ACCST[c.value])a[+c.dataset.acc][1]=c.value;upd(cur,{acc:a});fill()});
+$('eAcc').addEventListener('click',e=>{const b=e.target.closest('[data-accrm]');if(!b)return;const a=(it(cur).acc||[]).slice();a.splice(+b.dataset.accrm,1);upd(cur,{acc:a});fill()});
+$('eCopAdd').addEventListener('click',()=>{const c=(it(cur).copies||[]).slice();if(c.length>=98)return;c.push({});snap('Copy added');const pt={copies:c};if(!HAVE.has(it(cur).s))pt.s='own';upd(cur,pt);fill()});
+$('eCop').addEventListener('change',e=>{const el=e.target.closest('[data-cp]');if(!el)return;const c=(it(cur).copies||[]).map(o=>Object.assign({},o)),k=+el.dataset.cp,f=el.dataset.f;if(!c[k])return;
+  const val=f==='p'?num(el.value):f==='n'?el.value.trim().slice(0,200):el.value;if(val==null||val==='')delete c[k][f];else c[k][f]=val;upd(cur,{copies:c});fill()});
+$('eCop').addEventListener('click',e=>{const b=e.target.closest('[data-cprm]');if(!b)return;snap('Copy removed');const c=(it(cur).copies||[]).slice();c.splice(+b.dataset.cprm,1);upd(cur,{copies:c});fill()});
+$('eShelves').addEventListener('change',e=>{const c=e.target.closest('[data-shelf]');if(!c)return;const z=(state.shelves||[]).find(q=>q.id===c.dataset.shelf);if(!z)return;z.ids=c.checked?[...new Set([...z.ids,cur])]:z.ids.filter(q=>q!==cur);persist()});
+[['eShipc','shipc',num],['eFees','fees',num],['eSoldFor','soldFor',num],['eSoldOn','soldOn',v=>v||null],['ePack','pack',v=>v||null],['eMods','mods',v=>v.trim().slice(0,200)||null],['eShop','shop',v=>v.trim().slice(0,80)||null],['eSpot','spot',v=>v.trim().slice(0,80)||null],['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&!it(cur).s)upd(cur,{s:'own'});fill()}));
+$('eLogB').addEventListener('click',()=>{const v=num($('eLog').value);if(v==null)return $('eLog').focus();snap('Logged '+money2(v));const h=(it(cur).hist||[]).slice(),src=$('eLogSrc').value.trim().slice(0,40);h.push(src?[today(),v,src]:[today(),v]);upd(cur,{hist:h.slice(-60),val:v});$('eLog').value='';fill()});
 $('eHist').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;snap('Price entry deleted');const h=(it(cur).hist||[]).slice();h.splice(+b.dataset.k,1);upd(cur,{hist:h});fill()});
 $('eDone').addEventListener('click',close);$('eX').addEventListener('click',close);
 $('scrim').addEventListener('click',e=>{if(e.target===$('scrim'))close()});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(cur)close();else{closeWish();$('auth').classList.remove('show')}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('zoom').classList.contains('show'))return closeZoom();if(cur)close();else{closeWish();$('auth').classList.remove('show')}});
 $('eDel').addEventListener('click',()=>{snap('Entry deleted');state.custom=state.custom.filter(c=>c.id!==cur);delete state.items[cur];persist();close()});
 
 // Photos go to Supabase Storage under the user's own folder (the storage rule only allows that folder).
@@ -571,7 +657,7 @@ Give up to 3 matches, best first, confidence 0-100, ids only from the catalog. I
     const r=await aiJson(prompt,[f]);
     const ms=(Array.isArray(r&&r.matches)?r.matches:[]).map(m=>({x:CAT.find(c=>c.id===String(m&&m.id)),c:Math.max(0,Math.min(100,Math.round(Number(m&&m.confidence)||0))),why:String((m&&m.why)||'').slice(0,240)})).filter(m=>m.x).slice(0,3);
     if(!r||r.is_figure===false||!ms.length){out.innerHTML=`<p>${r&&r.is_figure===false?"That doesn't look like a Dragon Ball S.H.Figuarts figure.":"No confident match in the catalog."} ${esc(String((r&&r.tip)||'Try a clear, well-lit photo of the front of the figure.').slice(0,300))}</p><p class="note">If it's a newer release, add it with New Entry at the bottom of the page.</p>`;return}
-    out.innerHTML=(r.character?`<p class="aih">LOOKS LIKE ${esc(String(r.character).slice(0,80).toUpperCase())}</p>`:'')+ms.map((m,k)=>{const i=it(m.x.id);return `<div class="match${k?'':' top'}"><span class="th">${thumb(m.x,i)}</span><div><span class="nm">${esc(m.x.n)}</span><span class="meta">${esc(fd(m.x.d))} · ${esc(SER[m.x.s])} · ${esc(TYP[m.x.t])}${i.s==='own'?' · <b>OWNED</b>':''}</span><div class="conf"><span class="prog"><i style="width:${m.c}%"></i></span><em>${m.c}% sure</em></div><p class="why">${esc(m.why)}</p><div class="pacts"><button class="pbtn gold" data-add="${esc(m.x.id)}">${i.s==='own'?'USE AS PHOTO':'ADD TO OWNED'}</button><button class="pbtn" data-open="${esc(m.x.id)}">OPEN</button></div></div></div>`}).join('')+(r.tip?`<p class="note">${esc(String(r.tip).slice(0,300))}</p>`:'')+'<p class="note">AI guesses can be wrong, especially between recolours and reissues. Check before you add.</p>';
+    out.innerHTML=(r.character?`<p class="aih">LOOKS LIKE ${esc(String(r.character).slice(0,80).toUpperCase())}</p>`:'')+ms.map((m,k)=>{const i=it(m.x.id);return `<div class="match${k?'':' top'}"><span class="th">${thumb(m.x,i)}</span><div><span class="nm">${esc(m.x.n)}</span><span class="meta">${esc(fd(m.x.d))} · ${esc(SER[m.x.s])} · ${esc(TYP[m.x.t])}${HAVE.has(i.s)?' · <b>OWNED</b>':''}</span><div class="conf"><span class="prog"><i style="width:${m.c}%"></i></span><em>${m.c}% sure</em></div><p class="why">${esc(m.why)}</p><div class="pacts"><button class="pbtn gold" data-add="${esc(m.x.id)}">${HAVE.has(i.s)?'USE AS PHOTO':'ADD TO OWNED'}</button><button class="pbtn" data-open="${esc(m.x.id)}">OPEN</button></div></div></div>`}).join('')+(r.tip?`<p class="note">${esc(String(r.tip).slice(0,300))}</p>`:'')+'<p class="note">AI guesses can be wrong, especially between recolours and reissues. Check before you add.</p>';
   }catch(e){out.innerHTML=`<p class="msg err">${esc(aiErr(e))}</p>`}
   finally{aiAvail()}
 });
@@ -649,12 +735,12 @@ const AITOOLS=[
    }},
   {name:'collection_summary',description:'Totals for the user\'s collection: owned count, total paid, total logged value, gain, wishlist size, active deals, badges unlocked, and owned counts by series and by how they were sold.',
    execute(){
-     const L=all(),o=L.filter(x=>it(x.id).s==='own');let paid=0,val=0;const bySeries={},byType={};
-     for(const x of o){const i=it(x.id),v=valOf(x);paid+=i.paid||0;val+=v!=null?v:(i.paid||0);const s=SER[x.s]||'Custom';bySeries[s]=(bySeries[s]||0)+1;byType[TYP[x.t]]=(byType[TYP[x.t]]||0)+1}
+     const L=all(),o=L.filter(x=>has(x));let paid=0,val=0;const bySeries={},byType={};
+     for(const x of o){const i=it(x.id),v=valOf(x);paid+=cost(i);val+=worth(x);const s=SER[x.s]||'Custom';bySeries[s]=(bySeries[s]||0)+1;byType[TYP[x.t]]=(byType[TYP[x.t]]||0)+1}
      return {catalog_size:L.length,owned:o.length,total_paid:Math.round(paid),total_value:Math.round(val),gain:Math.round(val-paid),wishlist:L.filter(x=>it(x.id).s==='want').length,deals:L.filter(isDeal).length,badges_unlocked:achievements(L).filter(b=>b.got).length,owned_by_series:bySeries,owned_by_type:byType,note:'Figures without a logged value count at what was paid.'};
    }},
   {name:'character_progress',description:'For each main character, how many releases the user owns versus how many are in the catalog.',
-   execute(){const cat=all().filter(x=>x.t!=='C');return CHARS.map(([n,f])=>{const a=cat.filter(x=>f(x.n));return {character:n,owned:a.filter(x=>it(x.id).s==='own').length,total:a.length}})}}
+   execute(){const cat=all().filter(x=>x.t!=='C');return CHARS.map(([n,f])=>{const a=cat.filter(x=>f(x.n));return {character:n,owned:a.filter(x=>has(x)).length,total:a.length}})}}
 ];
 function bubble(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;$('chat').append(d);$('chat').scrollTop=$('chat').scrollHeight;return d}
 // The tool-use loop. Claude can't see the collection directly: it asks for
@@ -725,11 +811,11 @@ function mini(x,right){const i=it(x.id);return `<li><button class="mrow" data-op
 const emptyLi=t=>`<li class="mempty">${esc(t)}</li>`;
 // Collection value over time, built only from dates the user recorded.
 function series(){
-  const own=all().filter(x=>it(x.id).s==='own');if(!own.length)return [];
-  const rows=own.map(x=>{const i=it(x.id),h=(i.hist||[]).filter(p=>Array.isArray(p)&&/^\d{4}-\d{2}-\d{2}$/.test(p[0])).slice().sort((a,b)=>a[0].localeCompare(b[0]));const start=i.date||(h[0]&&h[0][0])||i.added||null;return{x,i,h,start,q:i.qty||1}});
+  const own=all().filter(x=>has(x));if(!own.length)return [];
+  const rows=own.map(x=>{const i=it(x.id),h=(i.hist||[]).filter(p=>Array.isArray(p)&&/^\d{4}-\d{2}-\d{2}$/.test(p[0])).slice().sort((a,b)=>a[0].localeCompare(b[0]));const start=i.date||(h[0]&&h[0][0])||i.added||null;return{x,i,h,start,q:nCopies(i)}});
   const ds=new Set([today()]);for(const r of rows){if(r.start)ds.add(r.start);for(const p of r.h)ds.add(p[0])}
   const dates=[...ds].sort();
-  return dates.map(d=>{let t=0;for(const r of rows){if(r.start&&r.start>d)continue;let v=null;for(const p of r.h)if(p[0]<=d)v=p[1];t+=v!=null?v*r.q:(r.i.paid||0)}return [d,t]});
+  return dates.map(d=>{let t=0;for(const r of rows){if(r.start&&r.start>d)continue;let v=null;for(const p of r.h)if(p[0]<=d)v=p[1];t+=v!=null?v*r.q:cost(r.i)}return [d,t]});
 }
 function homeChart(pts){
   const s=$('hChart'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
@@ -747,13 +833,18 @@ function home(L){
   const all_=series();let pts=all_;
   if(range&&all_.length){const cut=new Date(Date.now()-range*864e5).toISOString().slice(0,10);const before=all_.filter(p=>p[0]<cut);pts=all_.filter(p=>p[0]>=cut);if(before.length)pts=[[cut,before[before.length-1][1]],...pts]}
   for(const b of $('hRng').children)b.setAttribute('aria-pressed',String(+b.dataset.r===range));
-  if(pts.length>=2){const a=pts[0][1],b=pts[pts.length-1][1],d=b-a;$('hChg').innerHTML=`<span class="${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ -'}${esc(money(Math.abs(d)))}${a?' ('+esc(pct(b/a-1))+')':''}</span> <span class="meta">${range?({7:'past week',30:'past month',91:'past 3 months',365:'past year'})[range]:'all time'}</span>`}
+  $('hSplit').textContent='';
+  if(pts.length>=2){const a=pts[0][1],b=pts[pts.length-1][1],d=b-a;
+    // Split the change: what came from newly added figures vs. changes in logged values.
+    const c0=pts[0][0];let added=0;for(const x of all().filter(has)){const i=it(x.id),st=i.date||((i.hist||[])[0]||[])[0]||i.added;if(st&&st>c0){const h0=(i.hist||[]).filter(q=>q[0]<=st);added+=h0.length?h0[h0.length-1][1]*nCopies(i):cost(i)}}
+    if(added){const vc=d-added;$('hSplit').textContent=`${added>=0?'+':'-'}${money(Math.abs(added))} from figures you added · ${vc>=0?'+':'-'}${money(Math.abs(vc))} from value changes`}$('hChg').innerHTML=`<span class="${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ -'}${esc(money(Math.abs(d)))}${a?' ('+esc(pct(b/a-1))+')':''}</span> <span class="meta">${range?({7:'past week',30:'past month',91:'past 3 months',365:'past year'})[range]:'all time'}</span>`}
   else $('hChg').innerHTML='';
   requestAnimationFrame(()=>homeChart(pts));
-  const own=L.filter(x=>it(x.id).s==='own');
-  const top=own.filter(x=>valOf(x)!=null).sort((a,b)=>valOf(b)-valOf(a))[0];
-  $('hTop').innerHTML=top?`<ul class="mini">${mini(top,esc(money2(valOf(top))))}</ul><p class="note">Based on the latest value you logged.</p>`:`<p class="note">${own.length?'Log a value on any figure you own to see your most valuable one.':'Mark figures as OWN in the Collection tab to start your vault.'}</p>`;
-  $('hComp').innerHTML=Object.entries(LINES).filter(([k])=>k!=='all').map(([k,l])=>{const a=L.filter(x=>!x.tp&&x.t!=='C'&&lineOf(x)===k&&!(x.d>NOW)),o=a.filter(x=>it(x.id).s==='own').length;return `<button class="cline" data-l="${k}"><span>${esc(l.n)}</span><span class="prog" style="--lc:${l.c}"><i style="width:${a.length?o/a.length*100:0}%"></i></span><em>${o}/${a.length}</em></button>`}).join('')+`<p class="note">Released figures only. ${own.filter(x=>x.tp).length} 3rd party owned.</p>`;
+  const own=L.filter(x=>has(x));
+  const tops=own.filter(x=>valOf(x)!=null).sort((a,b)=>valOf(b)-valOf(a)).slice(0,4);
+  $('hTop').innerHTML=tops.length?tops.map(x=>mini(x,esc(money2(valOf(x))))).join(''):emptyLi(own.length?'Log a value on any figure you own to see your most valuable ones.':'Mark figures as OWN in the Vault to start your collection.');
+  homeMore(L,own);
+  $('hComp').innerHTML=Object.entries(LINES).filter(([k])=>k!=='all').map(([k,l])=>{const a=L.filter(x=>!x.tp&&x.t!=='C'&&lineOf(x)===k&&!(x.d>NOW)),o=a.filter(x=>has(x)).length;return `<button class="cline" data-l="${k}"><span>${esc(l.n)}</span><span class="prog" style="--lc:${l.c}"><i style="width:${a.length?o/a.length*100:0}%"></i></span><em>${o}/${a.length}</em></button>`}).join('')+`<p class="note">Released figures only. ${own.filter(x=>x.tp).length} 3rd party owned.</p>`;
   const rec=own.filter(x=>it(x.id).date||it(x.id).added).sort((a,b)=>(it(b.id).date||it(b.id).added).localeCompare(it(a.id).date||it(a.id).added)).slice(0,4);
   $('hRecent').innerHTML=rec.length?rec.map(x=>mini(x,esc(fdd(it(x.id).date||it(x.id).added)))).join(''):emptyLi('Figures you mark as owned show up here.');
   const W=L.filter(x=>it(x.id).s==='want');
@@ -778,6 +869,70 @@ $('abMe').addEventListener('click',()=>setScr('prof'));
 addEventListener('resize',()=>{if(scr==='home')homeChart(lastPts())});
 const lastPts=()=>{const a=series();if(!range)return a;const cut=new Date(Date.now()-range*864e5).toISOString().slice(0,10);const b=a.filter(p=>p[0]<cut),p=a.filter(q=>q[0]>=cut);return b.length?[[cut,b[b.length-1][1]],...p]:p};
 
+/* ---------- More Home cards: grails, spotlight, value changes, spending, goal, preorders ---------- */
+const DASH=[['grail','Your grails'],['spot','Spotlight'],['top','Most valuable'],['move','Biggest value changes'],['spend','Monthly spending'],['goal','Collection goal'],['comp','Completion'],['pre','Preorders & release reminders'],['recent','Recent acquisitions'],['wish','Wishlist activity'],['viewed','Recently viewed'],['soon','Coming soon']];
+const dashHide=()=>new Set((state.dash&&state.dash.hide)||[]);
+function homeMore(L,own){
+  const hid=dashHide();for(const c of $('hGrid').children)c.classList.toggle('hide',hid.has(c.dataset.k));
+  const gr=L.filter(x=>it(x.id).fav&&!GONE.has(it(x.id).s));
+  $('hGrail').innerHTML=gr.length?gr.slice(0,12).map(x=>{const v=valOf(x);return `<button class="gcard" data-open="${esc(x.id)}"><span class="gpic">${thumb(x,it(x.id))}</span><span class="gn">${esc(x.n)}</span><span class="gv">${v!=null?esc(money2(v)):has(x)?'':'WANTED'}</span></button>`}).join(''):`<p class="note">Open a figure and tap ★ GRAIL to pin your favorites here.</p>`;
+  const pool=gr.length?gr:own;
+  if(pool.length){const d=today(),h=[...d].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7),x=pool[h%pool.length],i=it(x.id);
+    $('hSpot').innerHTML=`<button class="spot" data-open="${esc(x.id)}"><span class="gpic">${thumb(x,i)}</span><span><b>${esc(x.n)}</b><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')} · ${esc(fd(x.d))}</span><span class="meta">${i.date?'In your vault since '+esc(fdd(i.date)):i.s==='want'?'On your wishlist':'In your vault'}</span></span></button><p class="note">A new pick from your ${gr.length?'grails':'vault'} every day.</p>`}
+  else $('hSpot').innerHTML='<p class="note">Add figures to your vault and one gets the spotlight each day.</p>';
+  const mv=own.map(x=>{const h=(it(x.id).hist||[]);return h.length>1?{x,d:h[h.length-1][1]-h[0][1],a:h[0][1]}:null}).filter(Boolean).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d)).slice(0,4);
+  $('hMove').innerHTML=mv.length?mv.map(m=>mini(m.x,`<span class="${m.d>=0?'up':'dn'}">${m.d>=0?'+':'-'}${esc(money(Math.abs(m.d)))}${m.a?' ('+esc(pct(m.d/m.a))+')':''}</span>`)).join('')+'<li class="mempty">From your first to your latest logged price.</li>':emptyLi('Log at least two prices on a figure to see how its value moved.');
+  const mons=[];const now=new Date();for(let k=5;k>=0;k--){const dt=new Date(now.getFullYear(),now.getMonth()-k,1);mons.push(dt.toISOString().slice(0,7))}
+  const sp=Object.fromEntries(mons.map(m=>[m,0]));
+  for(const x of all()){const i=it(x.id);if(!i.s||i.s==='want')continue;const m=(i.date||'').slice(0,7);if(m in sp)sp[m]+=(i.paid||0)+(i.shipc||0)+(i.fees||0);for(const c of (Array.isArray(i.copies)?i.copies:[])){const cm=(c.d||'').slice(0,7);if(cm in sp)sp[cm]+=+c.p||0}}
+  const mx=Math.max(1,...Object.values(sp)),tot=Object.values(sp).reduce((a,b)=>a+b,0);
+  $('hSpend').innerHTML=tot?`<div class="bars">${mons.map(m=>`<div class="bcol"><span class="bv">${sp[m]?esc(money(sp[m])):''}</span><span class="bb"><i style="height:${sp[m]/mx*100}%"></i></span><span class="bl">${esc(MON[+m.slice(5)-1])}</span></div>`).join('')}</div><p class="note">${esc(money(tot))} in the last 6 months, from purchase dates you entered.</p>`:'<p class="note">Add a "Bought on" date and price to your figures to see monthly spending.</p>';
+  const goal=state.dash&&state.dash.goal,on=own.length;
+  $('hGoal').innerHTML=goal?`<div class="gbig"><b>${on}</b> / ${goal}</div><span class="prog" style="--lc:var(--acc)"><i style="width:${Math.min(100,on/goal*100)}%;background:var(--acc)"></i></span><p class="note">${on>=goal?'Goal reached. Set a bigger one in Profile.':goal-on+' to go.'}</p>`:'<p class="note">Set a goal in Profile → Home screen, like owning 100 figures.</p>';
+  const soonLim=new Date(Date.now()+62*864e5).toISOString().slice(0,7);
+  const pr=L.filter(x=>{const s2=it(x.id).s;return s2==='pre'||s2==='ship'||(s2==='want'&&x.d>NOW&&x.d<=soonLim)}).sort((a,b)=>(a.d||'').localeCompare(b.d||'')).slice(0,5);
+  $('hPre').innerHTML=pr.length?pr.map(x=>{const s2=it(x.id).s;return mini(x,s2==='ship'?'SHIPPING':s2==='pre'?esc(fd(x.d)):'<span class="soon">RELEASES '+esc(fd(x.d)).toUpperCase()+'</span>')}).join(''):emptyLi('Set a figure to Preordered and it shows up here with its release month.');
+}
+function dashCfgUI(){const hid=dashHide();$('dashCfg').innerHTML=DASH.map(([k,l])=>`<label class="chk"><input type="checkbox" data-dk="${k}"${hid.has(k)?'':' checked'}> ${esc(l)}</label>`).join('');$('goalIn').value=(state.dash&&state.dash.goal)||''}
+$('dashCfg').addEventListener('change',e=>{const c=e.target.closest('[data-dk]');if(!c)return;const h=dashHide();c.checked?h.delete(c.dataset.dk):h.add(c.dataset.dk);state.dash=Object.assign({},state.dash,{hide:[...h]});persist()});
+$('goalIn').addEventListener('change',()=>{const n=parseInt($('goalIn').value,10);state.dash=Object.assign({},state.dash,{goal:n>0?Math.min(n,100000):null});persist()});
+
+/* ---------- Shelves ---------- */
+$('shChips').addEventListener('click',e=>{const b=e.target.closest('[data-sh]');if(!b)return;shSel=b.dataset.sh;render()});
+$('shAdd').addEventListener('click',()=>{const n=$('shNew').value.trim().slice(0,40);if(!n)return $('shNew').focus();state.shelves=(state.shelves||[]).concat({id:'sh'+Date.now().toString(36),n,ids:[]});shSel=state.shelves[state.shelves.length-1].id;$('shNew').value='';persist();render();refreshBulkShelves()});
+$('shNew').addEventListener('keydown',e=>{if(e.key==='Enter')$('shAdd').click()});
+$('shRen').addEventListener('click',()=>{const z=(state.shelves||[]).find(q=>q.id===shSel);const n=$('shNew').value.trim().slice(0,40);if(!z)return;if(!n){$('shNew').placeholder='Type the new name here, then tap RENAME';return $('shNew').focus()}z.n=n;$('shNew').value='';persist();render();refreshBulkShelves()});
+$('shDel').addEventListener('click',()=>{const z=(state.shelves||[]).find(q=>q.id===shSel);if(!z)return;snap('Shelf deleted: '+z.n);state.shelves=state.shelves.filter(q=>q.id!==shSel);shSel='';persist();render();refreshBulkShelves()});
+
+/* ---------- Compare ---------- */
+function cmpView(){
+  const xs=cmpIds.map(byId).filter(Boolean);$('cmpClr').classList.toggle('hide',!xs.length);
+  if(!xs.length){$('cmpT').innerHTML='';$('cmpHelp').classList.remove('hide');return}
+  $('cmpHelp').classList.toggle('hide',xs.length>1);
+  const rows=[['',x=>`<button class="mrow cmph" data-open="${esc(x.id)}"><span class="th">${thumb(x,it(x.id))}</span></button><b>${esc(x.n)}</b>`],
+    ['Line',x=>esc(x.tp?x.br+' (3rd party)':LINES[lineOf(x)].n)],['Series',x=>esc(SER[x.s]||'—')],['Released',x=>esc(fd(x.d)||'—')],
+    ['Sold as',x=>esc(x.tp?'3rd party':TYP[x.t]||'—')],['Rarity',x=>x.t==='C'||x.tp?'—':esc(stars(RAR[x.t]))],['Retail',x=>retail(x)!=null?esc(money2(retail(x))):'—'],
+    ['Latest value',x=>valOf(x)!=null?esc(money2(valOf(x))):'—'],['Prices logged',x=>String((it(x.id).hist||[]).length)],['Your status',x=>esc(STAT[it(x.id).s||''])],['',x=>`<button class="pbtn" data-cmprm="${esc(x.id)}">REMOVE</button>`]];
+  $('cmpT').innerHTML=rows.map(([k,f])=>`<tr><th scope="row">${esc(k)}</th>${xs.map(x=>`<td>${f(x)}</td>`).join('')}</tr>`).join('');
+}
+$('cmpT').addEventListener('click',e=>{const b=e.target.closest('[data-cmprm]');if(!b)return;cmpIds=cmpIds.filter(q=>q!==b.dataset.cmprm);saveCmp();render()});
+$('cmpClr').addEventListener('click',()=>{cmpIds=[];saveCmp();render()});
+
+/* ---------- Bulk select ---------- */
+let selMode=false;const sel=new Set();
+function togglePick(id){sel.has(id)?sel.delete(id):sel.add(id);$('bulkN').textContent=sel.size+' selected';render()}
+function refreshBulkShelves(){$('bulkSh').innerHTML='<option value="">Add to shelf...</option>'+(state.shelves||[]).map(z=>`<option value="${esc(z.id)}">${esc(z.n)}</option>`).join('')}
+$('bulkS').innerHTML='<option value="-">Set status...</option>'+Object.entries(STAT).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+refreshBulkShelves();
+$('selB').addEventListener('click',()=>{selMode=!selMode;sel.clear();$('selB').setAttribute('aria-pressed',String(selMode));$('selB').textContent=selMode?'DONE':'SELECT';$('bulkN').textContent='0 selected';render()});
+$('bulkAll').addEventListener('click',()=>{for(const li of $('list').querySelectorAll('.row[data-id]'))sel.add(li.dataset.id);$('bulkN').textContent=sel.size+' selected';render()});
+$('bulkGo').addEventListener('click',()=>{
+  if(!sel.size)return;const st=$('bulkS').value,shId=$('bulkSh').value;if(st==='-'&&!shId)return;
+  snap(`Updated ${sel.size} figure${sel.size===1?'':'s'}`);
+  for(const id of sel){if(st!=='-'){const pt={s:st||null};if((st==='sold'||st==='traded')&&!it(id).soldOn)pt.soldOn=today();upd(id,pt)}}
+  if(shId){const z=(state.shelves||[]).find(q=>q.id===shId);if(z){z.ids=[...new Set([...z.ids,...sel])];persist()}}
+  toast('BULK EDIT',sel.size+' figure'+(sel.size===1?'':'s')+' updated');sel.clear();$('bulkN').textContent='0 selected';$('bulkS').value='-';$('bulkSh').value='';render()});
+
 /* List or grid view for the collection */
 let grid=false;try{grid=localStorage.getItem('capsule-vault-grid')==='1'}catch(e){}
 function gridUI(){$('list').classList.toggle('grid',grid);$('vw').textContent=grid?'LIST':'GRID'}
@@ -800,8 +955,8 @@ function snSearch(){
   const q=$('snQ').value.trim().toLowerCase();
   if(q.length<2){$('snRes').innerHTML='';return}
   const words=q.split(/\s+/);
-  const r=all().filter(x=>{const h=(x.n+' '+(x.ch||'')+' '+(x.br||'')+' '+(SER[x.s]||'')).toLowerCase();return words.every(w=>h.includes(w))}).sort((a,b)=>(it(b.id).s==='own')-(it(a.id).s==='own')||b.d.localeCompare(a.d)).slice(0,20);
-  $('snRes').innerHTML=r.length?r.map(x=>`<li><button class="mrow" data-sn="${esc(x.id)}"><span class="th">${thumb(x,it(x.id))}</span><span class="mt"><span class="nm">${tpTag(x)}${lineTag(x)}${esc(x.n)}</span><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')}${x.d?' · '+esc(fd(x.d)):''}${it(x.id).s==='own'?' · OWNED':''}</span></span><span class="mv">${snBlob&&assets?'SAVE PHOTO':'OPEN'}</span></button></li>`).join(''):emptyLi('No match. Try fewer words, or add it as a new entry in Profile.');
+  const r=all().filter(x=>{const h=(x.n+' '+(x.ch||'')+' '+(x.br||'')+' '+(SER[x.s]||'')).toLowerCase();return words.every(w=>h.includes(w))}).sort((a,b)=>has(b)-has(a)||b.d.localeCompare(a.d)).slice(0,20);
+  $('snRes').innerHTML=r.length?r.map(x=>`<li><button class="mrow" data-sn="${esc(x.id)}"><span class="th">${thumb(x,it(x.id))}</span><span class="mt"><span class="nm">${tpTag(x)}${lineTag(x)}${esc(x.n)}</span><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')}${x.d?' · '+esc(fd(x.d)):''}${has(x)?' · OWNED':''}</span></span><span class="mv">${snBlob&&assets?'SAVE PHOTO':'OPEN'}</span></button></li>`).join(''):emptyLi('No match. Try fewer words, or add it as a new entry in Profile.');
 }
 $('snQ').addEventListener('input',snSearch);
 $('snRes').addEventListener('click',async e=>{
@@ -818,7 +973,8 @@ function resetScan(msg){$('snPrev').innerHTML='<svg viewBox="0 0 24 24" aria-hid
 /* ---------- Install as an app (PWA) ---------- */
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});
 
-{const h=location.hash.slice(1);if(SCR[h]&&!/^sc-/.test(h))scr='';setScr(SCR[h]?h:'home')}
+{const h=location.hash.slice(1);if(SCR[h]&&!/^sc-/.test(h))scr='';setScr(SCR[h]?h:'home');
+ const fm=/^fig-(.+)$/.exec(h);if(fm){const id=decodeURIComponent(fm[1]);if(byId(id))open(id)}}
 route();
 
 /* ---------- Accounts (Supabase Auth, email magic link) ---------- */

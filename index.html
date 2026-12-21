@@ -58,25 +58,35 @@
       <button data-r="7" aria-pressed="false">1W</button><button data-r="30" aria-pressed="false">1M</button><button data-r="91" aria-pressed="false">3M</button><button data-r="365" aria-pressed="false">1Y</button><button data-r="0" aria-pressed="true">ALL</button>
     </div>
     <div class="hfig"><svg id="hChart" aria-label="Collection value over time"></svg></div>
+    <div class="hchg2 note" id="hSplit"></div>
     <div class="hstats">
-      <div class="st" id="sGainBox"><span>GAIN / LOSS</span><b id="sGain">$0</b></div>
-      <div class="st"><span>TOTAL PAID</span><b id="sPaid">$0</b></div>
-      <div class="st"><span id="sOwnL">figures owned</span><b id="sOwn">0</b></div>
+      <div class="st" id="sGainBox"><span>UNREALIZED</span><b id="sGain">$0</b></div>
+      <div class="st" id="sRealBox"><span>REALIZED</span><b id="sReal">$0</b></div>
+      <div class="st"><span>TOTAL COST</span><b id="sPaid">$0</b></div>
+      <div class="st"><span id="sOwnL">UNIQUE FIGURES</span><b id="sOwn">0</b></div>
+      <div class="st"><span>WITH DUPLICATES</span><b id="sCopies">0</b></div>
+      <div class="st"><span>WISHLIST</span><b id="sWant">0</b></div>
     </div>
-    <p class="note hnote">Value uses the latest price you logged for each figure (or what you paid, if you haven't logged one). It's your own record, not a live market price.</p>
+    <p class="note hnote">Value uses the latest price you logged for each figure (or what you spent, if you haven't logged one), times your copies. It's your own record, not a live market price. Realized = sale prices minus what you spent, for figures marked sold or traded.</p>
   </div>
   <div class="qa">
-    <button class="qbtn" data-go="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg><span>Scan a figure</span></button>
+    <button class="qbtn" data-go="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg><span>Capsule Scan</span></button>
     <button class="qbtn" data-go="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><span>Search</span></button>
     <button class="qbtn" data-go="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add entry</span></button>
   </div>
-  <div class="hgrid">
-    <div class="win card"><h3 class="sec">MOST VALUABLE</h3><div id="hTop"></div></div>
-    <div class="win card"><h3 class="sec">COMPLETION</h3><div id="hComp"></div></div>
-    <div class="win card"><h3 class="sec">RECENT ACQUISITIONS</h3><ul class="mini" id="hRecent"></ul></div>
-    <div class="win card"><h3 class="sec">WISHLIST ACTIVITY</h3><ul class="mini" id="hWish"></ul></div>
-    <div class="win card"><h3 class="sec">RECENTLY VIEWED</h3><ul class="mini" id="hViewed"></ul></div>
-    <div class="win card"><h3 class="sec">COMING SOON</h3><ul class="mini" id="hSoon"></ul></div>
+  <div class="hgrid" id="hGrid">
+    <div class="win card wide" data-k="grail"><h3 class="sec">YOUR GRAILS</h3><div class="grails" id="hGrail"></div></div>
+    <div class="win card" data-k="spot"><h3 class="sec">SPOTLIGHT</h3><div id="hSpot"></div></div>
+    <div class="win card" data-k="top"><h3 class="sec">MOST VALUABLE</h3><ul class="mini" id="hTop"></ul></div>
+    <div class="win card" data-k="move"><h3 class="sec">BIGGEST VALUE CHANGES</h3><ul class="mini" id="hMove"></ul></div>
+    <div class="win card" data-k="spend"><h3 class="sec">MONTHLY SPENDING</h3><div id="hSpend"></div></div>
+    <div class="win card" data-k="goal"><h3 class="sec">COLLECTION GOAL</h3><div id="hGoal"></div></div>
+    <div class="win card" data-k="comp"><h3 class="sec">COMPLETION</h3><div id="hComp"></div></div>
+    <div class="win card" data-k="pre"><h3 class="sec">PREORDERS &amp; RELEASE REMINDERS</h3><ul class="mini" id="hPre"></ul></div>
+    <div class="win card" data-k="recent"><h3 class="sec">RECENT ACQUISITIONS</h3><ul class="mini" id="hRecent"></ul></div>
+    <div class="win card" data-k="wish"><h3 class="sec">WISHLIST ACTIVITY</h3><ul class="mini" id="hWish"></ul></div>
+    <div class="win card" data-k="viewed"><h3 class="sec">RECENTLY VIEWED</h3><ul class="mini" id="hViewed"></ul></div>
+    <div class="win card" data-k="soon"><h3 class="sec">COMING SOON</h3><ul class="mini" id="hSoon"></ul></div>
   </div>
 </section>
 
@@ -93,10 +103,15 @@
       <button class="pbtn" data-v="all" data-scr="col" aria-pressed="true">ROSTER<em id="cAll"></em></button>
       <button class="pbtn tpb" data-v="tp" data-scr="col" aria-pressed="false" title="Independent, unlicensed makers">3RD PARTY<em id="cTp"></em></button>
       <button class="pbtn" data-v="own" data-scr="col" aria-pressed="false">OWNED<em id="cOwn"></em></button>
-      <button class="pbtn" data-v="shelf" data-scr="col" aria-pressed="false">SHELF</button>
-      <button class="pbtn" data-v="want" data-scr="disc" aria-pressed="false">WISHLIST<em id="cWant"></em></button>
+      <button class="pbtn" data-v="want" data-scr="col" aria-pressed="false">WISHLIST<em id="cWant"></em></button>
+      <button class="pbtn" data-v="shelf" data-scr="col" aria-pressed="false">SHELVES</button>
+      <button class="pbtn" data-v="chars" data-scr="col" aria-pressed="false">COMPLETION</button>
+      <button class="pbtn" data-v="hist" data-scr="col" aria-pressed="false">SOLD<em id="cHist"></em></button>
       <button class="pbtn" data-v="deal" data-scr="disc" aria-pressed="false" id="tDeal">DEALS<em id="cDeal"></em></button>
       <button class="pbtn" data-v="soon" data-scr="disc" aria-pressed="false">COMING<em id="cSoon"></em></button>
+      <button class="pbtn" data-v="pre" data-scr="disc" aria-pressed="false">PREORDERS<em id="cPre"></em></button>
+      <button class="pbtn" data-v="swap" data-scr="disc" aria-pressed="false">FOR SALE / TRADE<em id="cSwap"></em></button>
+      <button class="pbtn" data-v="cmp" data-scr="disc" aria-pressed="false">COMPARE<em id="cCmp"></em></button>
       <button class="pbtn" data-v="ai" data-scr="scan" aria-pressed="false">AI LAB</button>
       <button class="pbtn gold" id="wBtn" data-scr="disc">★ MAKE A WISH</button>
     </div>
@@ -109,12 +124,20 @@
         <option value="new">Newest</option><option value="old">Oldest</option><option value="az">A to Z</option><option value="val">Top value</option><option value="gain">Top gain</option><option value="rare">Rarest</option>
       </select>
       <button class="inp vw" id="vw" aria-label="Switch between list and grid">GRID</button>
+      <button class="inp vw" id="selB" aria-pressed="false" aria-label="Select several figures to edit at once">SELECT</button>
     </div>
   </div>
   <div id="tpNote" class="win tpnote hide">
     <h3 class="sec">3RD PARTY FIGURES</h3>
     <p>Releases from independent makers like Demoniacal Fit, Kong Studios and Tonsen Arttoys. They are unlicensed and not made by or affiliated with Bandai, but they are original sculpts, not bootleg copies of S.H.Figuarts. They're kept out of the official roster, timeline and character completion, but anything you own still counts toward your collection value and price tracking.</p>
     <p class="note">Release months and launch prices come from listacompletade.com and dragonballactionfigures.com. Some fan-made designs (Dragon Ball AF) never appeared in the official series.</p>
+  </div>
+  <div class="win bulk hide" id="bulk">
+    <span id="bulkN">0 selected</span>
+    <select id="bulkS" class="inp" aria-label="Set status for selected figures"></select>
+    <select id="bulkSh" class="inp" aria-label="Add selected figures to a shelf"></select>
+    <button class="pbtn gold" id="bulkGo">APPLY</button>
+    <button class="pbtn" id="bulkAll">SELECT ALL SHOWN</button>
   </div>
   <ul class="list" id="list"></ul>
   <div id="vShelf" class="hide">
@@ -133,8 +156,24 @@
       </div>
       <p class="note" id="scMsg"></p>
     </div>
+    <div class="lines" id="shChips" role="group" aria-label="Shelves"></div>
+    <div class="shctl">
+      <input id="shNew" class="inp" maxlength="40" placeholder="New shelf, e.g. Saiyan Saga, Villains, Grails" aria-label="New shelf name">
+      <button class="pbtn gold" id="shAdd">ADD SHELF</button>
+      <button class="pbtn hide" id="shRen">RENAME</button>
+      <button class="pbtn hide" id="shDel">DELETE SHELF</button>
+    </div>
     <p class="shsum" id="shSum"></p>
     <div class="shelf" id="shelf"></div>
+  </div>
+  <div id="vChars" class="hide">
+    <p class="note" style="margin-top:0">Tap a character to see every release in the roster.</p>
+    <div class="chars" id="chars"></div>
+  </div>
+  <div id="vCmp" class="hide">
+    <p class="note" id="cmpHelp" style="margin-top:0">Open any figure and tap COMPARE to add it here (up to 4). Handy for picking between releases of the same character.</p>
+    <div class="cmpwrap"><table class="cmp" id="cmpT"></table></div>
+    <div class="pacts"><button class="pbtn hide" id="cmpClr">CLEAR COMPARE</button></div>
   </div>
   <div id="vAi" class="hide">
     <div class="seg aiseg" id="aiSeg">
@@ -186,7 +225,7 @@
 </section>
 
 <section id="scrScan" class="scr hide">
-  <h2 class="scrh">SCAN</h2>
+  <h2 class="scrh">CAPSULE SCAN</h2>
   <div class="win snbox">
     <button class="snview" id="snView" aria-label="Take or choose a photo">
       <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
@@ -223,9 +262,12 @@
   <div id="vBadges">
     <h3 class="sec bhd" id="bSum"></h3>
     <div class="bgrid" id="bgrid"></div>
-    <h3 class="sec bhd">CHARACTER COMPLETION</h3>
-    <p class="note" style="margin-top:0">Tap a character to see every release in the roster.</p>
-    <div class="chars" id="chars"></div>
+  </div>
+  <div class="win pcard2">
+    <h3 class="sec">HOME SCREEN</h3>
+    <p class="note" style="margin:0 0 8px">Choose which sections show on Home.</p>
+    <div class="dcfg" id="dashCfg"></div>
+    <label class="fl" style="margin-top:10px">Collection goal (number of figures)<input id="goalIn" class="inp" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 100"></label>
   </div>
   <h3 class="sec bhd">COLLECTION TOOLS</h3>
   <div class="ft">
@@ -257,8 +299,8 @@
 
 <nav class="bnav" id="bnav" aria-label="Main">
   <button data-scr="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
-  <button data-scr="col"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Collection</span></button>
-  <button data-scr="scan" class="bscan" aria-label="Scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg></button>
+  <button data-scr="col"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Vault</span></button>
+  <button data-scr="scan" class="bscan" aria-label="Capsule Scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg></button>
   <button data-scr="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6L20 9.3l-4 4.1.9 5.9L12 16.6 7.1 19.3 8 13.4 4 9.3l5.4-.7z"/></svg><span>Discover</span></button>
   <button data-scr="prof"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span>Profile</span></button>
 </nav>
@@ -305,7 +347,17 @@
 
 <div class="scrim" id="scrim" role="dialog" aria-modal="true" aria-labelledby="eName">
   <div class="win sheet">
+    <div class="grab" aria-hidden="true"></div>
     <div class="shd"><div><h2 id="eName"></h2><div class="meta" id="eMeta"></div></div><button class="x" id="eX" aria-label="Close">X</button></div>
+    <div class="qact">
+      <label class="stsel"><span class="sr">Status</span><select id="eStat" class="inp" aria-label="Ownership status"></select></label>
+      <button class="pbtn" id="eFav" aria-pressed="false" title="Mark as a grail">★ GRAIL</button>
+      <button class="pbtn" id="eCmp" aria-pressed="false">COMPARE</button>
+      <button class="pbtn" id="eShare">SHARE</button>
+      <a class="pbtn" id="eL" target="_blank" rel="noopener">FIND LISTINGS</a>
+      <a class="pbtn" id="eB" target="_blank" rel="noopener">SOLD LISTINGS</a>
+    </div>
+    <p class="note" id="eOwnNote"></p>
     <div class="sgrid">
       <div>
         <div class="port" id="ePort"></div>
@@ -313,10 +365,11 @@
           <button class="pbtn gold hide" id="eUp">UPLOAD PHOTO</button>
           <button class="pbtn hide" id="eRm">REMOVE PHOTO</button>
           <a class="pbtn" id="eG" target="_blank" rel="noopener">FIND PHOTOS</a>
-          <a class="pbtn" id="eB" target="_blank" rel="noopener">EBAY SOLD</a>
           <input type="file" id="eFile" accept="image/*" hidden>
         </div>
         <p class="note" id="eUpMsg"></p>
+        <h3 class="sec dsec">CATALOG INFO</h3>
+        <dl class="kv one" id="eCat"></dl>
       </div>
       <div>
         <div class="pl">
@@ -325,29 +378,48 @@
           <div class="hp" id="eHp"><i></i></div>
           <div class="meta" id="eHpT" style="margin-top:4px"></div>
         </div>
+        <h3 class="sec dsec">VALUATION</h3>
+        <dl class="kv one" id="eValP"></dl>
+        <h3 class="sec dsec">YOUR STATS</h3>
         <dl class="kv" id="eKv"></dl>
       </div>
     </div>
     <div class="fig" id="eFig"><svg id="eChart" aria-label="Value history chart"></svg></div>
-    <div class="logr"><input id="eLog" class="inp" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Log today's value, e.g. a recent sale" aria-label="Log a value"><button class="pbtn gold" id="eLogB">LOG</button></div>
-    <ol class="hist" id="eHist"></ol>
-    <div class="seg" id="eSeg">
-      <button class="pbtn" data-s="" aria-pressed="false">NONE</button>
-      <button class="pbtn" data-s="want" aria-pressed="false">WANT</button>
-      <button class="pbtn" data-s="own" aria-pressed="false">OWN</button>
+    <div class="logr3">
+      <input id="eLog" class="inp" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Log a sale or value, e.g. 85" aria-label="Log a value">
+      <input id="eLogSrc" class="inp" maxlength="40" placeholder="Source, e.g. eBay sold" aria-label="Where the price came from">
+      <button class="pbtn gold" id="eLogB">LOG</button>
     </div>
+    <ol class="hist" id="eHist"></ol>
+    <h3 class="sec dsec">YOUR COPY</h3>
     <div class="grid2">
       <label class="fl">Paid ($)<input id="ePaid" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label class="fl">Shipping ($)<input id="eShipc" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label class="fl">Taxes &amp; fees ($)<input id="eFees" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
       <label class="fl">Current value ($)<input id="eVal" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
       <label class="fl">Original retail ($)<input id="eMsrp" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
-      <label class="fl">Condition<select id="eCond" class="inp"><option value="">—</option><option>Sealed / MISB</option><option>Opened, complete</option><option>Loose</option><option>Missing parts</option></select></label>
-      <label class="fl">Bought on<input id="eDate" class="inp" type="date"></label>
       <label class="fl">Wishlist target ($)<input id="eTarget" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
-      <label class="fl">Copies owned<input id="eQty" class="inp" type="number" inputmode="numeric" min="1" step="1" placeholder="1"></label>
+      <label class="fl">Bought on<input id="eDate" class="inp" type="date"></label>
       <label class="fl">Bought from<input id="eShop" class="inp" maxlength="80" placeholder="e.g. eBay, BigBadToyStore"></label>
       <label class="fl">Stored in<input id="eSpot" class="inp" maxlength="80" placeholder="e.g. Shelf 2, box in closet"></label>
+      <label class="fl">Figure condition<select id="eCond" class="inp"><option value="">—</option><option>Sealed / MISB</option><option>Opened, complete</option><option>Loose</option><option>Missing parts</option></select></label>
+      <label class="fl">Packaging<select id="ePack" class="inp"><option value="">—</option><option>Sealed</option><option>Mint box</option><option>Shelf wear</option><option>Damaged box</option><option>No box</option></select></label>
+      <label class="fl sold">Sold / traded for ($)<input id="eSoldFor" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label class="fl sold">Sold / traded on<input id="eSoldOn" class="inp" type="date"></label>
     </div>
-    <label class="fl" style="margin-top:10px">Notes<textarea id="eNotes" class="inp" rows="2" placeholder="Where you bought it, box condition, bonus parts..."></textarea></label>
+    <h3 class="sec dsec">CONDITION CHECK</h3>
+    <div class="defs" id="eDef"></div>
+    <h3 class="sec dsec">ACCESSORY CHECKLIST</h3>
+    <p class="note" style="margin-top:0">Add the parts your figure came with. The catalog doesn't list accessories, so this is your own checklist.</p>
+    <ul class="acc" id="eAcc"></ul>
+    <div class="logr"><input id="eAccIn" class="inp" maxlength="60" placeholder="e.g. Alternate hands, Effect parts, Stand" aria-label="Add an accessory"><button class="pbtn" id="eAccAdd">ADD</button></div>
+    <h3 class="sec dsec">EXTRA COPIES <em class="note" id="eCopN"></em></h3>
+    <ul class="copies" id="eCop"></ul>
+    <button class="pbtn" id="eCopAdd">ADD ANOTHER COPY</button>
+    <h3 class="sec dsec">SHELVES</h3>
+    <div class="defs" id="eShelves"></div>
+    <label class="fl" style="margin-top:10px">Custom modifications<input id="eMods" class="inp" maxlength="200" placeholder="e.g. Repainted eyes, swapped hands"></label>
+    <label class="fl" style="margin-top:10px">Notes<textarea id="eNotes" class="inp" rows="2" placeholder="Box condition, bonus parts, anything else..."></textarea></label>
     <div class="acts">
       <button class="pbtn hide" id="eDel">DELETE ENTRY</button>
       <button class="pbtn gold" id="eDone" style="margin-left:auto">DONE</button>
@@ -355,6 +427,7 @@
   </div>
 </div>
 
+<div class="zoom" id="zoom" role="dialog" aria-modal="true" aria-label="Photo"><img id="zoomI" alt=""><button class="x" id="zoomX" aria-label="Close photo">X</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script type="module" src="js/app.js"></script>
