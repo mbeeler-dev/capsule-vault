@@ -1,7 +1,8 @@
-// Capsule Vault: a Dragon Ball S.H.Figuarts collection tracker.
+// Capsule Vault: an S.H.Figuarts collection tracker (Dragon Ball first, plus other lines and 3rd party figures).
 // Data flow: an action changes `state` -> persist() saves it -> render() redraws the screen.
 import { RAW } from './catalog.js';
 import { TP } from './thirdparty.js';
+import { OTHER, CHL_OTHER } from './lines.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, AI_ENABLED } from './config.js';
 
 // Supabase client (accounts, database, photo storage). null = local-only mode.
@@ -12,8 +13,8 @@ let myUid = null;      // the signed-in user's id, or null
 let dirty = false;     // true while a change hasn't reached the cloud yet
 
 
-const SER={D:'Dragon Ball',Z:'Dragon Ball Z',S:'Dragon Ball Super',GT:'Dragon Ball GT',DA:'Dragon Ball Daima',H:'Dragon Ball Heroes',AF:'Dragon Ball AF (fan-made)',G:'Games'};
-const SCOL={D:'#ff8a1c',Z:'#ff4d3d',S:'#38bdf8',GT:'#c084fc',DA:'#4ade80',H:'#facc15',AF:'#94a3b8',G:'#f472b6','':'#9aa0c0'};
+const SER={D:'Dragon Ball',Z:'Dragon Ball Z',S:'Dragon Ball Super',GT:'Dragon Ball GT',DA:'Dragon Ball Daima',H:'Dragon Ball Heroes',AF:'Dragon Ball AF (fan-made)',G:'Games',CSM:'Chainsaw Man',JJK:'Jujutsu Kaisen',MHA:'My Hero Academia',DS:'Demon Slayer'};
+const SCOL={D:'#ff8a1c',Z:'#ff4d3d',S:'#38bdf8',GT:'#c084fc',DA:'#4ade80',H:'#facc15',AF:'#94a3b8',G:'#f472b6',CSM:'#facc15',JJK:'#818cf8',MHA:'#10b981',DS:'#f43f5e','':'#9aa0c0'};
 const TYP={R:'Retail',W:'Web exclusive',E:'Event exclusive',S:'Store exclusive',C:'Custom','3P':'3rd party'};
 const RAR={R:1,W:2,S:3,E:4,C:0,'3P':0};
 const RARN=['Unknown','Common','Uncommon','Rare','Ultra rare'];
@@ -22,6 +23,12 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 const CAT=RAW.trim().split('\n').map(l=>{const [id,n,d,t,s]=l.split('|');return{id:'b'+id,no:id,n,d,t,s}});
 // Third-party figures: tp:true keeps them out of the official roster, timeline and character completion.
 const TPC=TP.trim().split('\n').map(l=>{const [id,br,n,d,s,rt,ch]=l.split('|');return{id:'t'+id,no:id.startsWith('df')?id.slice(2):'',n,d,t:'3P',s,tp:true,br,rt:rt?+rt:null,ch:ch||''}});
+// Other S.H.Figuarts lines live beside Dragon Ball; the line picker in Collection switches between them.
+const CAT2=OTHER.trim().split('\n').map(l=>{const [id,n,d,t,s]=l.split('|');return{id,no:'',n,d,t,s}});
+const LINES={db:{n:'Dragon Ball',s:['D','Z','S','GT','DA','G','H','AF'],c:'#ff8a1c',q:'Goku, Vegeta, Cell'},csm:{n:'Chainsaw Man',s:['CSM'],c:'#facc15',q:'Denji, Power, Makima'},jjk:{n:'Jujutsu Kaisen',s:['JJK'],c:'#818cf8',q:'Gojo, Itadori, Sukuna'},mha:{n:'My Hero Academia',s:['MHA'],c:'#10b981',q:'Deku, Bakugo, All Might'},ds:{n:'Demon Slayer',s:['DS'],c:'#f43f5e',q:'Tanjiro, Nezuko, Rengoku'},all:{n:'All lines',s:null,c:'#ffd23f',q:'any figure'}};
+const lineOf=x=>{if(x.tp||x.t==='C')return 'db';for(const k in LINES)if(LINES[k].s&&LINES[k].s.includes(x.s))return k;return 'db'};
+let line='db';try{const v=localStorage.getItem('capsule-vault-line');if(v&&LINES[v])line=v}catch(e){}
+const inLine=x=>line==='all'||lineOf(x)===line;
 const BRANDS=[...new Set(TPC.map(x=>x.br))].sort((a,b)=>a.localeCompare(b));
 const KEY='capsule-vault-v1';
 const $=i=>document.getElementById(i);
@@ -40,12 +47,16 @@ const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.i
 let state=fresh();
 try{const r=localStorage.getItem(KEY);if(r)state=norm(JSON.parse(r))}catch(e){}
 let view='all',year=null,cur=null,ref=null,assets=null,writing=false,again=false,saveT=null;
-const all=()=>CAT.concat(TPC,state.custom.map(c=>({id:c.id,no:'',n:c.n,d:c.d||'',t:'C',s:''})));
+const all=()=>CAT.concat(CAT2,TPC,state.custom.map(c=>({id:c.id,no:'',n:c.n,d:c.d||'',t:'C',s:''})));
 const it=id=>state.items[id]||{};
+const today=()=>new Date().toISOString().slice(0,10);
 const valOf=x=>{const i=it(x.id);const h=i.hist||[];return i.val!=null?i.val:(h.length?h[h.length-1][1]:null)};
 const capSvg=(s,big)=>`<svg viewBox="0 0 16 16" style="color:${SCOL[s]||SCOL['']}" aria-hidden="true"><use href="#cap"/></svg>`;
+// What an owned figure is worth in your records: latest logged value x copies, or what you paid if nothing is logged.
+const worth=x=>{const i=it(x.id),v=valOf(x);return v!=null?v*(i.qty||1):(i.paid||0)};
 const isDeal=x=>{const i=it(x.id);if(i.s!=='want'||i.target==null)return false;const v=valOf(x);return v!=null&&v<=i.target};
 const retail=x=>{const m=it(x.id).msrp;return m!=null?m:(x.rt??null)};
+const lineTag=x=>{const k=lineOf(x);return k==='db'||x.tp?'':`<span class="ltag" style="--lc:${LINES[k].c}">${esc(LINES[k].n)}</span>`};
 const tpTag=x=>x.tp?`<span class="tp3" title="3rd party figure by ${esc(x.br)}">3P</span>`:'';
 const thumb=(x,i)=>okId(i.photo)?`<img src="${esc(photoUrl(i.photo))}" alt="" loading="lazy">`:capSvg(x.s);
 
@@ -155,20 +166,20 @@ $('spBack').addEventListener('click',()=>{location.hash='';route();render()});
 
 function stats(){
   const L=all();let own=0,ownTp=0,paid=0,val=0,want=0,soon=0,deal=0;
-  for(const x of L){const i=it(x.id);if(x.d>NOW)soon++;if(i.s==='want')want++;if(isDeal(x))deal++;if(i.s==='own'){if(x.tp)ownTp++;else own++;paid+=i.paid||0;const v=valOf(x);val+=v!=null?v:(i.paid||0)}}
-  const nOff=L.length-TPC.length;
-  // The headline count stays official-only; third-party owned figures are counted separately but still add to value.
-  $('sOwn').textContent=own+'/'+nOff;$('sOwnL').textContent=ownTp?`figures owned · +${ownTp} 3rd party`:'figures owned';
+  for(const x of L){const i=it(x.id);if(x.d>NOW)soon++;if(i.s==='want')want++;if(isDeal(x))deal++;if(i.s==='own'){if(x.tp)ownTp++;else own++;paid+=i.paid||0;val+=worth(x)}}
+  // The headline counts every figure you own; third-party ones are called out separately.
+  $('sOwn').textContent=String(own+ownTp);$('sOwnL').textContent='FIGURES OWNED';
   $('sVal').textContent=money(val);$('sPaid').textContent=money(paid);
   const g=val-paid;$('sGain').textContent=(g>0?'+':'')+money(g);
   $('sGainBox').className='st'+(g>0?' g':g<0?' r':'');
-  $('cAll').textContent=nOff;$('cTp').textContent=TPC.length;$('cOwn').textContent=own+ownTp;$('cWant').textContent=want;$('cSoon').textContent=soon;
+  const LL=L.filter(inLine);
+  $('cAll').textContent=LL.filter(x=>!x.tp).length;$('cTp').textContent=TPC.length;$('cOwn').textContent=LL.filter(x=>it(x.id).s==='own').length;$('cWant').textContent=want;$('cSoon').textContent=soon;
   $('cDeal').textContent=deal;$('tDeal').classList.toggle('hot',deal>0);
   return L;
 }
 function timeline(L){
   const ys={};for(let y=2009;y<=2027;y++)ys[y]={n:0,o:0};
-  const tv=view==='tp';L=L.filter(x=>!!x.tp===tv);
+  const tv=view==='tp';L=L.filter(x=>!!x.tp===tv&&inLine(x));
   for(const x of L){const y=+String(x.d).slice(0,4);if(ys[y]){ys[y].n++;if(it(x.id).s==='own')ys[y].o++}}
   const max=Math.max(...Object.values(ys).map(v=>v.n),1);
   const keys=Object.keys(ys);
@@ -179,6 +190,7 @@ function timeline(L){
 function list(L){
   const q=$('q').value.trim().toLowerCase(),fs=$('fs').value,ft=$('ft').value,fb=$('fb').value,so=$('so').value,tv=view==='tp';
   let r=L.filter(x=>{const i=it(x.id);
+    if(scr==='col'&&!inLine(x))return false;
     if(view==='all'&&x.tp)return false;
     if(tv&&!x.tp)return false;
     if(tv&&fb&&x.br!==fb)return false;
@@ -188,16 +200,16 @@ function list(L){
     if(view==='deal'&&!isDeal(x))return false;
     if(year&&!String(x.d).startsWith(year))return false;
     if(fs&&x.s!==fs)return false;if(ft&&!tv&&x.t!==ft)return false;
-    if(q&&!(x.n.toLowerCase().includes(q)||(i.notes||'').toLowerCase().includes(q)||(x.tp&&(x.br+' '+x.ch).toLowerCase().includes(q))))return false;
+    if(q&&!(x.n.toLowerCase().includes(q)||(x.ch||'').toLowerCase().includes(q)||(i.notes||'').toLowerCase().includes(q)||(x.tp&&(x.br+' '+x.ch).toLowerCase().includes(q))))return false;
     return true});
   const g=x=>{const v=valOf(x),p=it(x.id).paid;return v!=null&&p!=null?v-p:-1e12};
   r.sort(so==='old'?(a,b)=>a.d.localeCompare(b.d):so==='az'?(a,b)=>a.n.localeCompare(b.n):so==='val'?(a,b)=>(valOf(b)??-1)-(valOf(a)??-1):so==='gain'?(a,b)=>g(b)-g(a):so==='rare'?(a,b)=>RAR[b.t]-RAR[a.t]||a.d.localeCompare(b.d):(a,b)=>b.d.localeCompare(a.d));
-  if(!r.length){$('list').innerHTML=`<li class="empty">${view==='own'?'NO FIGURES YET. Tap OWN on any figure in the roster.':view==='want'?'WISHLIST EMPTY. Tap WANT on a figure to add it.':view==='deal'?'NO DEALS YET. Set a wishlist target price, then log values. When a value drops to your target, it shows up here.':'NO MATCH. Try another search or filter.'}</li>`;return}
+  if(!r.length){$('list').innerHTML=`<li class="empty">${view==='own'?'NO FIGURES YET. Tap OWN on any figure in the roster.':view==='want'?'WISHLIST EMPTY. Tap WANT on a figure to add it.':view==='soon'?'NOTHING COMING SOON in this line.':view==='deal'?'NO DEALS YET. Set a wishlist target price, then log values. When a value drops to your target, it shows up here.':'NO MATCH. Try another search or filter.'}</li>`;return}
   $('list').innerHTML=r.map(x=>{const i=it(x.id),v=valOf(x);let vh='';
     if(v!=null){const d=i.paid!=null?v-i.paid:null;vh=esc(money2(v))+(d!=null&&d!==0?`<small class="${d>0?'up':'dn'}">${d>0?'+':'-'}${esc(money(Math.abs(d)))}</small>`:'')}
     else if(i.s==='want'&&i.target!=null)vh=`<small>target ${esc(money2(i.target))}</small>`;
     const soon=(x.d>NOW?' · <span class="soon">COMING</span>':'')+(isDeal(x)?'<span class="deal">DEAL</span>':'');
-    return `<li class="row" data-id="${esc(x.id)}"><button class="open" data-act="open"><span class="th">${thumb(x,i)}</span><span class="nm">${tpTag(x)}${esc(x.n)}</span><span class="meta">${esc(fd(x.d))} · ${x.tp?esc(x.br)+(x.ch?' · '+esc(x.ch):''):esc(SER[x.s]||'Your entry')+' · '+`<span class="stars" title="${RARN[RAR[x.t]]}">${stars(RAR[x.t])}</span>`}${soon}</span></button><span class="val">${vh}</span><span class="tg"><button class="own" data-act="own" aria-pressed="${i.s==='own'}">OWN</button><button class="want" data-act="want" aria-pressed="${i.s==='want'}">WANT</button></span></li>`}).join('');
+    return `<li class="row" data-id="${esc(x.id)}"><button class="open" data-act="open"><span class="th">${thumb(x,i)}</span><span class="nm">${tpTag(x)}${line!=='db'||scr!=='col'?lineTag(x):''}${esc(x.n)}</span><span class="meta">${esc(fd(x.d))} · ${x.tp?esc(x.br)+(x.ch?' · '+esc(x.ch):''):esc(SER[x.s]||'Your entry')+' · '+`<span class="stars" title="${RARN[RAR[x.t]]}">${stars(RAR[x.t])}</span>`}${soon}</span></button><span class="val">${vh}</span><span class="tg"><button class="own" data-act="own" aria-pressed="${i.s==='own'}">OWN</button><button class="want" data-act="want" aria-pressed="${i.s==='want'}">WANT</button></span></li>`}).join('');
 }
 const CHARS=[
   ['Son Goku',n=>/goku/i.test(n)&&!/goku black/i.test(n)],
@@ -217,14 +229,17 @@ const CHARS=[
   ['Ginyu Force',n=>/ginyu|jeice|recoome|burter|guldo/i.test(n)],
   ['Cooler',n=>/cooler/i.test(n)]
 ];
+const CHL=Object.assign({db:CHARS},CHL_OTHER);
+const ALLCHARS=Object.values(CHL).flat();
+const charsFor=()=>line==='all'?ALLCHARS:CHL[line];
 function achievements(L){
   const owned=L.filter(x=>it(x.id).s==='own');
   let val=0,doubled=0,dayOne=0;
-  for(const x of owned){const i=it(x.id),v=valOf(x);val+=v!=null?v:(i.paid||0);if(v!=null&&i.paid&&v>=2*i.paid)doubled=1;if(i.date&&x.d&&i.date.slice(0,7)===x.d)dayOne=1}
+  for(const x of owned){const i=it(x.id),v=valOf(x);val+=worth(x);if(v!=null&&i.paid&&v>=2*i.paid)doubled=1;if(i.date&&x.d&&i.date.slice(0,7)===x.d)dayOne=1}
   const logs=Object.values(state.items).reduce((a,i)=>a+((i.hist||[]).length),0);
   const photos=Object.values(state.items).filter(i=>okId(i.photo)).length;
   const series=new Set(owned.map(x=>x.s).filter(Boolean)).size;
-  const maxChar=Math.max(0,...CHARS.map(([,f])=>owned.filter(x=>!x.tp&&f(x.n)).length));
+  const maxChar=Math.max(0,...ALLCHARS.map(([,f])=>owned.filter(x=>!x.tp&&f(x.n)).length));
   const ys={};for(const x of L){if(!x.d||x.d>NOW||x.t==='C'||x.tp)continue;const y=x.d.slice(0,4);(ys[y]=ys[y]||[]).push(x)}
   const fullYear=Object.values(ys).some(a=>a.length>=2&&a.every(x=>it(x.id).s==='own'))?1:0;
   const c=t=>owned.filter(x=>x.t===t).length;
@@ -237,6 +252,7 @@ function achievements(L){
     ['9000',"IT'S OVER 9000","Collection worth over $9,000",Math.round(val),9001,1],
     ['event','EVENT HUNTER','Own 5 event exclusives',c('E'),5],
     ['web','WEB WARRIOR','Own 10 web exclusives',c('W'),10],
+    ['lines','CROSSOVER','Own figures from 2 different S.H.Figuarts lines',new Set(owned.filter(x=>!x.tp&&x.t!=='C').map(lineOf)).size,2],
     ['multi','MULTIVERSE','Own figures from 5 different series',series,5],
     ['fan','SUPER FAN','Own 10 figures of one character',maxChar,10],
     ['old','OLD SCHOOL','Own a figure released 2009 to 2012',owned.filter(x=>x.d&&x.d<'2013').length,1],
@@ -270,25 +286,61 @@ function badges(L,A){
   const n=A.filter(a=>a.got).length;
   $('bSum').textContent=`BADGES · ${n} OF ${A.length} UNLOCKED`;
   $('bgrid').innerHTML=A.map(a=>`<div class="bdg ${a.got?'got':'lock'}"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#medal"/></svg><div><b>${esc(a.name)}</b><span>${esc(a.desc)}</span><div class="prog" title="${a.cur} of ${a.goal}"><i style="width:${a.cur/a.goal*100}%"></i></div><span>${a.got?'Unlocked':esc(a.isMoney?money(a.cur)+' of '+money(a.goal):a.cur+' of '+a.goal)}</span></div></div>`).join('');
-  const cat=L.filter(x=>x.t!=='C'&&!x.tp);
-  $('chars').innerHTML=CHARS.map(([name,f])=>{const all=cat.filter(x=>f(x.n)),o=all.filter(x=>it(x.id).s==='own').length;return `<button class="chr${o&&o===all.length?' done':''}" data-c="${esc(name)}"><span>${esc(name)}</span><span class="prog"><i style="width:${all.length?o/all.length*100:0}%"></i></span><em>${o}/${all.length}</em></button>`}).join('');
+  const cat=L.filter(x=>x.t!=='C'&&!x.tp&&inLine(x));
+  $('chars').innerHTML=charsFor().map(([name,f])=>{const all=cat.filter(x=>f(x.n)),o=all.filter(x=>it(x.id).s==='own').length;return `<button class="chr${o&&o===all.length?' done':''}" data-c="${esc(name)}"><span>${esc(name)}</span><span class="prog"><i style="width:${all.length?o/all.length*100:0}%"></i></span><em>${o}/${all.length}</em></button>`}).join('');
 }
 function shelfView(L){
-  const o=L.filter(x=>it(x.id).s==='own').sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));
-  let val=0;for(const x of o){const v=valOf(x);val+=v!=null?v:(it(x.id).paid||0)}
+  const o=L.filter(x=>it(x.id).s==='own'&&inLine(x)).sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));
+  let val=0;for(const x of o)val+=worth(x);
   $('shSum').textContent=o.length?`${o.length} figure${o.length===1?'':'s'} on display · worth ${money(val)} · oldest first`:'';
   $('shelf').innerHTML=o.length?o.map(x=>{const i=it(x.id),v=valOf(x);return `<button class="sh" data-id="${esc(x.id)}" aria-label="${esc(x.n)}"><span class="pic">${thumb(x,i)}</span><span class="cap">${esc(x.n)}</span><span class="pv">${v!=null?esc(money2(v)):'&nbsp;'}</span></button>`}).join(''):`<p class="empty" style="grid-column:1/-1">YOUR SHELF IS EMPTY. Tap OWN on figures in the roster to put them on display.</p>`;
 }
+/* ---------- Screens (bottom navigation) ---------- */
+let scr='home';
+const SCR={home:'scrHome',col:'scrBrowse',disc:'scrBrowse',scan:'scrScan',prof:'scrProf'};
+const DEFV={col:'all',disc:'want'};
+function setScr(s,v){
+  if(!SCR[s])s='home';
+  if(s!==scr){scr=s;year=null}
+  if(s==='col'||s==='disc'){const okv=[...$('tabs').querySelectorAll(`[data-scr="${s}"][data-v]`)].map(b=>b.dataset.v);view=v&&okv.includes(v)?v:okv.includes(view)?view:DEFV[s]}
+  for(const b of $('bnav').querySelectorAll('[data-scr]'))b.toggleAttribute('aria-current',b.dataset.scr===s);
+  for(const k of new Set(Object.values(SCR)))$(k).classList.toggle('hide',k!==SCR[s]);
+  try{history.replaceState(null,'',s==='home'?location.pathname:'#'+s)}catch(e){}
+  render();window.scrollTo(0,0);
+}
 function render(){
-  const L=stats();timeline(L);const A=achievements(L);
-  const sv=view==='shelf',bv=view==='badges',av=view==='ai';
-  $('list').classList.toggle('hide',sv||bv||av);$('vShelf').classList.toggle('hide',!sv);$('vBadges').classList.toggle('hide',!bv);$('vAi').classList.toggle('hide',!av);$('fbox').classList.toggle('hide',sv||bv||av);
+  const L=stats();const A=achievements(L);
+  const br=scr==='col'||scr==='disc';
+  if(br){
+    for(const t of $('tabs').children)t.classList.toggle('hide',t.dataset.scr!==scr||(t.dataset.v==='tp'&&line!=='db'&&line!=='all'));
+    for(const t of $('tabs').querySelectorAll('[data-v]'))t.setAttribute('aria-pressed',String(t.dataset.v===view));
+    $('brT').textContent=scr==='col'?'COLLECTION':'DISCOVER';
+    $('lines').classList.toggle('hide',scr!=='col');$('tlBox').classList.toggle('hide',scr!=='col');
+    linesUI();if(scr==='col')timeline(L);
+    $('catNote').textContent=scr==='col'?CATNOTE[line]||'':'';
+  }
+  if(scr==='home')home(L);
+  if(scr==='prof')badges(L,A);
+  const sv=view==='shelf',av=view==='ai';
+  $('list').classList.toggle('hide',sv||av);$('vShelf').classList.toggle('hide',!sv);$('vAi').classList.toggle('hide',!av);$('fbox').classList.toggle('hide',sv||av);
   const tv=view==='tp';$('tpNote').classList.toggle('hide',!tv);$('fb').classList.toggle('hide',!tv);$('ft').classList.toggle('hide',tv);
-  $('cBadge').textContent=A.filter(a=>a.got).length;
-  if(sv){shelfView(L);scPanel()}else if(bv)badges(L,A);else if(av)aiAvail();else list(L);
+  
+  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else list(L)}
   checkBadges(A);
 }
-function setView(v){view=v;for(const t of $('tabs').querySelectorAll('[data-v]'))t.setAttribute('aria-pressed',String(t.dataset.v===v));render()}
+function setView(v){view=v;render()}
+const CATNOTE={db:'Catalog from the Kanzenshuu S.H.Figuarts list and Tamashii Web announcements, current to November 2026. Dates are Japanese release months. Rarity stars are an estimate from how each figure was sold.'};
+for(const k of ['csm','jjk','mha','ds','all'])CATNOTE[k]='Dragon Ball from the Kanzenshuu S.H.Figuarts list; Chainsaw Man, Jujutsu Kaisen, My Hero Academia and Demon Slayer from Tamashii Web product pages, current to December 2026, without reissues. Dates are Japanese release months.';
+function linesUI(){
+  $('lines').innerHTML=Object.entries(LINES).map(([k,l])=>`<button class="lchip" data-l="${k}" aria-pressed="${k===line}" style="--lc:${l.c}"><i></i>${esc(l.n)}</button>`).join('');
+  $('q').placeholder='Search '+LINES[line].q+'...';
+}
+function setLine(l){
+  if(!LINES[l])return;line=l;try{localStorage.setItem('capsule-vault-line',l)}catch(e){}
+  if(view==='tp'&&l!=='db'&&l!=='all')view='all';
+  $('fs').value='';year=null;fsOpts();render();
+}
+function fsOpts(){const ks=line==='all'?Object.keys(SER):LINES[line].s;$('fs').innerHTML='<option value="">All series</option>'+(ks.length>1?ks.map(k=>`<option value="${k}">${esc(SER[k])}</option>`).join(''):'');$('fs').classList.toggle('hide',ks.length<2)}
 
 function wishPick(){
   const bud=num($('wBud').value);const out=$('wRes');
@@ -309,6 +361,7 @@ function wishPick(){
 }
 
 function upd(id,patch){
+  if(patch.s==='own'&&!it(id).added)patch=Object.assign({added:today()},patch);
   const i=Object.assign({},it(id),patch);
   for(const k in i)if(i[k]===null||i[k]===''||(Array.isArray(i[k])&&!i[k].length))delete i[k];
   if(Object.keys(i).length)state.items[id]=i;else delete state.items[id];
@@ -363,16 +416,17 @@ function fill(){
     ['Days owned',held!=null?held.toLocaleString():'—'],['Yearly return',ann!=null?pct(ann):'—'],
     ['All-time high',vs.length?money2(Math.max(...vs)):'—'],['All-time low',vs.length?money2(Math.min(...vs)):'—'],
     ['Change since 1st log',vs.length>1?pct(vs[vs.length-1]/vs[0]-1):'—'],['Prices logged',String(vs.length)],
+    ['Copies',String(i.qty||1)],['Stored in',i.spot||'—'],
     ['Rank in your vault',rank>=0?'#'+(rank+1)+' of '+owned.length:'—'],['Gap to target',i.target!=null&&v!=null?(v-i.target>0?money(v-i.target)+' over':money(i.target-v)+' under'):'—']
   ];
   $('eKv').innerHTML=rows.map(([k,val])=>`<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('');
   for(const b of $('eSeg').children)b.setAttribute('aria-pressed',String((i.s||'')===b.dataset.s));
-  $('ePaid').value=i.paid??'';$('eVal').value=i.val??'';$('eMsrp').value=i.msrp??'';$('eMsrp').placeholder=x.rt?String(x.rt):'';$('eCond').value=i.cond||'';$('eDate').value=i.date||'';$('eTarget').value=i.target??'';$('eNotes').value=i.notes||'';
+  $('ePaid').value=i.paid??'';$('eVal').value=i.val??'';$('eMsrp').value=i.msrp??'';$('eMsrp').placeholder=x.rt?String(x.rt):'';$('eCond').value=i.cond||'';$('eDate').value=i.date||'';$('eTarget').value=i.target??'';$('eQty').value=i.qty??'';$('eShop').value=i.shop||'';$('eSpot').value=i.spot||'';$('eNotes').value=i.notes||'';
   $('eHist').innerHTML=h.map((q,k)=>`<li><span>${esc(q[0])}</span><span>${esc(money2(q[1]))} <button data-k="${k}" aria-label="Remove entry">✕</button></span></li>`).reverse().join('');
   $('eDel').classList.toggle('hide',x.t!=='C');
   chart();
 }
-function open(id){cur=id;$('scrim').classList.add('show');fill();setTimeout(()=>{chart();$('eX').focus()},30)}
+function open(id){viewed(id);cur=id;$('scrim').classList.add('show');fill();setTimeout(()=>{chart();$('eX').focus()},30)}
 function close(){$('scrim').classList.remove('show');cur=null;render()}
 
 $('list').addEventListener('click',e=>{
@@ -385,7 +439,7 @@ $('list').addEventListener('click',e=>{
 $('yrs').addEventListener('click',e=>{const b=e.target.closest('.yr');if(!b)return;year=year===b.dataset.y?null:b.dataset.y;render()});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;setView(b.dataset.v)});
 $('shelf').addEventListener('click',e=>{const b=e.target.closest('.sh');if(b)open(b.dataset.id)});
-$('chars').addEventListener('click',e=>{const b=e.target.closest('.chr');if(!b)return;const n=b.dataset.c.split(' & ')[0].replace('Son ','');$('q').value=n==='Androids'?'Android':n==='Ginyu Force'?'Ginyu':n;$('fs').value='';$('ft').value='';$('so').value='old';year=null;setView('all');window.scrollTo({top:$('tabs').getBoundingClientRect().top+scrollY-10})});
+$('chars').addEventListener('click',e=>{const b=e.target.closest('.chr');if(!b)return;const g=ALLCHARS.find(c=>c[0]===b.dataset.c);const n=b.dataset.c.split(' & ')[0].replace('Son ','');$('q').value=g&&g[2]?g[2]:n==='Androids'?'Android':n==='Ginyu Force'?'Ginyu':n;$('fs').value='';$('ft').value='';$('so').value='old';setScr('col','all')});
 $('wBtn').addEventListener('click',()=>{try{const b=localStorage.getItem('capsule-vault-budget');if(b&&!$('wBud').value)$('wBud').value=b}catch(e){}$('wRes').innerHTML='';$('wish').classList.add('show');setTimeout(()=>$('wBud').focus(),30)});
 const closeWish=()=>$('wish').classList.remove('show');
 $('wX').addEventListener('click',closeWish);
@@ -393,12 +447,12 @@ $('wish').addEventListener('click',e=>{if(e.target===$('wish'))return closeWish(
 $('wGo').addEventListener('click',wishPick);
 $('wBud').addEventListener('keydown',e=>{if(e.key==='Enter')wishPick()});
 ['q','fs','ft','fb','so'].forEach(k=>$(k).addEventListener('input',render));
-$('fs').innerHTML+=Object.entries(SER).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+fsOpts();
 $('fb').innerHTML+=BRANDS.map(b=>`<option value="${esc(b)}">${esc(b)} (${TPC.filter(x=>x.br===b).length})</option>`).join('');
 $('ft').innerHTML+=Object.entries(TYP).filter(([k])=>k!=='3P').map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 
 $('eSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=b.dataset.s||null;if((it(cur).s||null)===s)return;snap(s==='own'?'Marked as owned':s==='want'?'Moved to wishlist':'No longer tracked');upd(cur,{s});fill()});
-[['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&it(cur).s!=='own')upd(cur,{s:'own'});fill()}));
+[['eQty','qty',v=>{const n=parseInt(v,10);return n>1?Math.min(n,999):null}],['eShop','shop',v=>v.trim().slice(0,80)||null],['eSpot','spot',v=>v.trim().slice(0,80)||null],['ePaid','paid',num],['eVal','val',num],['eMsrp','msrp',num],['eTarget','target',num],['eCond','cond',v=>v||null],['eDate','date',v=>v||null],['eNotes','notes',v=>v.trim().slice(0,2000)||null]].forEach(([el,k,f])=>$(el).addEventListener('change',()=>{upd(cur,{[k]:f($(el).value)});if(k==='paid'&&it(cur).paid!=null&&it(cur).s!=='own')upd(cur,{s:'own'});fill()}));
 $('eLogB').addEventListener('click',()=>{const v=num($('eLog').value);if(v==null)return $('eLog').focus();snap('Logged '+money2(v));const h=(it(cur).hist||[]).slice();h.push([new Date().toISOString().slice(0,10),v]);upd(cur,{hist:h.slice(-60),val:v});$('eLog').value='';fill()});
 $('eHist').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;snap('Price entry deleted');const h=(it(cur).hist||[]).slice();h.splice(+b.dataset.k,1);upd(cur,{hist:h});fill()});
 $('eDone').addEventListener('click',close);$('eX').addEventListener('click',close);
@@ -444,7 +498,6 @@ $('rGo').addEventListener('click',()=>{try{const o=JSON.parse($('rTxt').value);i
    The browser never sees the Anthropic API key. It sends requests to our own
    server function (supabase/functions/ai), which checks the user is signed in,
    adds the secret key and forwards the request to Claude. */
-const today=()=>new Date().toISOString().slice(0,10);
 const aiOn=()=>!!(sb&&myUid);
 const MAX_IMAGES=4;
 
@@ -646,27 +699,135 @@ $('askStop').addEventListener('click',()=>{if(askCtl)askCtl.abort()});
 $('askClr').addEventListener('click',()=>{turns=[];$('chat').innerHTML='';$('askClr').classList.add('hide')});
 
 // Every theme except Retro builds on the modern "classic" layout and only changes colours (and fonts for Kawaii).
-const SKINS=['light','dark','namek','ocean','ember','kawaii'];
+const SKINS=['midnight','light','dark','namek','ocean','ember','kawaii'];
 function setSkin(k){
   const r=document.documentElement;
   if(SKINS.includes(k)){r.dataset.skin=k;r.classList.add('classic')}else{delete r.dataset.skin;r.classList.remove('classic');k='retro'}
   $('skin').value=k;
   try{localStorage.setItem('capsule-vault-skin',k)}catch(e){}
-  chart();
+  chart();if(scr==='home')render();
 }
 $('skin').value=document.documentElement.dataset.skin||'retro';
 // The AI Lab stays hidden until the AI server function is deployed (see README).
 if(!AI_ENABLED){const t=document.querySelector('[data-v="ai"]');if(t)t.remove()}
 $('skin').addEventListener('change',()=>setSkin($('skin').value));
 
-render();
+
+/* ---------- Home dashboard ----------
+   Everything here comes from the user's own records: logged prices, what they paid,
+   and dates. Nothing is estimated from outside data. */
+const VKEY='capsule-vault-viewed';
+let seen=[];try{const v=JSON.parse(localStorage.getItem(VKEY)||'[]');if(Array.isArray(v))seen=v.filter(x=>typeof x==='string').slice(0,12)}catch(e){}
+function viewed(id){seen=[id,...seen.filter(x=>x!==id)].slice(0,12);try{localStorage.setItem(VKEY,JSON.stringify(seen))}catch(e){}}
+let range=0;
+const byId=id=>all().find(f=>f.id===id);
+function mini(x,right){const i=it(x.id);return `<li><button class="mrow" data-open="${esc(x.id)}"><span class="th">${thumb(x,i)}</span><span class="mt"><span class="nm">${tpTag(x)}${lineTag(x)}${esc(x.n)}</span><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')}${x.d?' · '+esc(fd(x.d)):''}</span></span><span class="mv">${right||''}</span></button></li>`}
+const emptyLi=t=>`<li class="mempty">${esc(t)}</li>`;
+// Collection value over time, built only from dates the user recorded.
+function series(){
+  const own=all().filter(x=>it(x.id).s==='own');if(!own.length)return [];
+  const rows=own.map(x=>{const i=it(x.id),h=(i.hist||[]).filter(p=>Array.isArray(p)&&/^\d{4}-\d{2}-\d{2}$/.test(p[0])).slice().sort((a,b)=>a[0].localeCompare(b[0]));const start=i.date||(h[0]&&h[0][0])||i.added||null;return{x,i,h,start,q:i.qty||1}});
+  const ds=new Set([today()]);for(const r of rows){if(r.start)ds.add(r.start);for(const p of r.h)ds.add(p[0])}
+  const dates=[...ds].sort();
+  return dates.map(d=>{let t=0;for(const r of rows){if(r.start&&r.start>d)continue;let v=null;for(const p of r.h)if(p[0]<=d)v=p[1];t+=v!=null?v*r.q:(r.i.paid||0)}return [d,t]});
+}
+function homeChart(pts){
+  const s=$('hChart'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  if(pts.length<2){s.innerHTML=`<text class="ct-t" x="${W/2}" y="${H/2}" text-anchor="middle">Log prices on your figures to see your value over time</text>`;return}
+  const t=pts.map(p=>Date.parse(p[0])),v=pts.map(p=>p[1]);
+  let mn=Math.min(...v),mx=Math.max(...v);if(mx===mn){mx+=1;mn=Math.max(0,mn-1)}
+  const t0=t[0],t1=t[t.length-1]||t0+1,X=k=>8+(t1===t0?0:(t[k]-t0)/(t1-t0))*(W-16),Y=val=>10+(1-(val-mn)/(mx-mn))*(H-24);
+  const d=pts.map((p,k)=>`${k?'L':'M'}${X(k).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+  const up=v[v.length-1]>=v[0],cs=getComputedStyle(document.documentElement),c=(cs.getPropertyValue(up?'--up':'--dn')||'#4ade80').trim();
+  s.innerHTML=`<defs><linearGradient id="hg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${esc(c)}" stop-opacity=".35"/><stop offset="1" stop-color="${esc(c)}" stop-opacity="0"/></linearGradient></defs><path d="${d}L${X(pts.length-1).toFixed(1)},${H}L${X(0).toFixed(1)},${H}Z" fill="url(#hg)"/><path d="${d}" fill="none" stroke="${esc(c)}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><text class="ct-t" x="8" y="${H-2}">${esc(pts[0][0])}</text><text class="ct-t" x="${W-8}" y="${H-2}" text-anchor="end">today</text>`;
+}
+function home(L){
+  const h=new Date().getHours();
+  $('hGreet').textContent=(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(state.sc&&state.sc.name?', '+state.sc.name:', collector');
+  const all_=series();let pts=all_;
+  if(range&&all_.length){const cut=new Date(Date.now()-range*864e5).toISOString().slice(0,10);const before=all_.filter(p=>p[0]<cut);pts=all_.filter(p=>p[0]>=cut);if(before.length)pts=[[cut,before[before.length-1][1]],...pts]}
+  for(const b of $('hRng').children)b.setAttribute('aria-pressed',String(+b.dataset.r===range));
+  if(pts.length>=2){const a=pts[0][1],b=pts[pts.length-1][1],d=b-a;$('hChg').innerHTML=`<span class="${d>=0?'up':'dn'}">${d>=0?'▲ +':'▼ -'}${esc(money(Math.abs(d)))}${a?' ('+esc(pct(b/a-1))+')':''}</span> <span class="meta">${range?({7:'past week',30:'past month',91:'past 3 months',365:'past year'})[range]:'all time'}</span>`}
+  else $('hChg').innerHTML='';
+  requestAnimationFrame(()=>homeChart(pts));
+  const own=L.filter(x=>it(x.id).s==='own');
+  const top=own.filter(x=>valOf(x)!=null).sort((a,b)=>valOf(b)-valOf(a))[0];
+  $('hTop').innerHTML=top?`<ul class="mini">${mini(top,esc(money2(valOf(top))))}</ul><p class="note">Based on the latest value you logged.</p>`:`<p class="note">${own.length?'Log a value on any figure you own to see your most valuable one.':'Mark figures as OWN in the Collection tab to start your vault.'}</p>`;
+  $('hComp').innerHTML=Object.entries(LINES).filter(([k])=>k!=='all').map(([k,l])=>{const a=L.filter(x=>!x.tp&&x.t!=='C'&&lineOf(x)===k&&!(x.d>NOW)),o=a.filter(x=>it(x.id).s==='own').length;return `<button class="cline" data-l="${k}"><span>${esc(l.n)}</span><span class="prog" style="--lc:${l.c}"><i style="width:${a.length?o/a.length*100:0}%"></i></span><em>${o}/${a.length}</em></button>`}).join('')+`<p class="note">Released figures only. ${own.filter(x=>x.tp).length} 3rd party owned.</p>`;
+  const rec=own.filter(x=>it(x.id).date||it(x.id).added).sort((a,b)=>(it(b.id).date||it(b.id).added).localeCompare(it(a.id).date||it(a.id).added)).slice(0,4);
+  $('hRecent').innerHTML=rec.length?rec.map(x=>mini(x,esc(fdd(it(x.id).date||it(x.id).added)))).join(''):emptyLi('Figures you mark as owned show up here.');
+  const W=L.filter(x=>it(x.id).s==='want');
+  const wl=[...W.filter(isDeal),...W.filter(x=>!isDeal(x)&&x.d>NOW).sort((a,b)=>a.d.localeCompare(b.d)),...W.filter(x=>!isDeal(x)&&!(x.d>NOW))].slice(0,4);
+  $('hWish').innerHTML=wl.length?wl.map(x=>mini(x,isDeal(x)?'<span class="deal">DEAL</span>':x.d>NOW?'<span class="soon">COMING</span>':it(x.id).target!=null?'target '+esc(money2(it(x.id).target)):'')).join(''):emptyLi('Tap WANT on a figure to build your wishlist.');
+  const vw=seen.map(byId).filter(Boolean).slice(0,4);
+  $('hViewed').innerHTML=vw.length?vw.map(x=>mini(x,valOf(x)!=null?esc(money2(valOf(x))):'')).join(''):emptyLi('Figures you open show up here.');
+  const soon=L.filter(x=>x.d>NOW&&x.t!=='C').sort((a,b)=>a.d.localeCompare(b.d)).slice(0,4);
+  $('hSoon').innerHTML=soon.length?soon.map(x=>mini(x,esc(fd(x.d)))).join(''):emptyLi('No upcoming releases in the catalog.');
+}
+const fdd=d=>{const[y,m,dd]=String(d).split('-');return (MON[+m-1]||'')+' '+(+dd||'')+', '+y};
+$('hRng').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;range=+b.dataset.r;render()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-open]');if(b&&!b.closest('#scrim'))open(b.dataset.open)});
+$('hComp').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b)return;setLine(b.dataset.l);setScr('col','all')});
+$('lines').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(b)setLine(b.dataset.l)});
+document.querySelector('.qa').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const g=b.dataset.go;
+  if(g==='scan')setScr('scan');
+  else if(g==='search'){setScr('col','all');setTimeout(()=>$('q').focus(),50)}
+  else{setScr('prof');setTimeout(()=>{$('nName').scrollIntoView({block:'center'});$('nName').focus()},50)}});
+$('bnav').addEventListener('click',e=>{const b=e.target.closest('[data-scr]');if(b)setScr(b.dataset.scr)});
+$('abMe').addEventListener('click',()=>setScr('prof'));
+addEventListener('resize',()=>{if(scr==='home')homeChart(lastPts())});
+const lastPts=()=>{const a=series();if(!range)return a;const cut=new Date(Date.now()-range*864e5).toISOString().slice(0,10);const b=a.filter(p=>p[0]<cut),p=a.filter(q=>q[0]>=cut);return b.length?[[cut,b[b.length-1][1]],...p]:p};
+
+/* List or grid view for the collection */
+let grid=false;try{grid=localStorage.getItem('capsule-vault-grid')==='1'}catch(e){}
+function gridUI(){$('list').classList.toggle('grid',grid);$('vw').textContent=grid?'LIST':'GRID'}
+$('vw').addEventListener('click',()=>{grid=!grid;try{localStorage.setItem('capsule-vault-grid',grid?'1':'0')}catch(e){}gridUI()});
+gridUI();
+
+/* ---------- Scan ----------
+   Take a photo, then pick which figure it is. No AI guess is shown until the AI server function is switched on. */
+let snBlob=null;
+$('snView').addEventListener('click',()=>$('snFile').click());
+$('snFile').addEventListener('change',async()=>{
+  const f=$('snFile').files[0];$('snFile').value='';if(!f)return;
+  if(!/^image\//.test(f.type)){$('snMsg').textContent="That file isn't a photo.";return}
+  try{snBlob=await shrink(f)||f}catch(e){snBlob=f}
+  const u=URL.createObjectURL(snBlob);$('snPrev').innerHTML=`<img src="${esc(u)}" alt="Your photo">`;
+  $('snMsg').textContent=assets?'Now search for the figure below and tap it to save this photo to it.':'Now search for the figure below. Sign in to save the photo to it; without an account only the figure opens.';
+  $('snQ').focus();
+});
+function snSearch(){
+  const q=$('snQ').value.trim().toLowerCase();
+  if(q.length<2){$('snRes').innerHTML='';return}
+  const words=q.split(/\s+/);
+  const r=all().filter(x=>{const h=(x.n+' '+(x.ch||'')+' '+(x.br||'')+' '+(SER[x.s]||'')).toLowerCase();return words.every(w=>h.includes(w))}).sort((a,b)=>(it(b.id).s==='own')-(it(a.id).s==='own')||b.d.localeCompare(a.d)).slice(0,20);
+  $('snRes').innerHTML=r.length?r.map(x=>`<li><button class="mrow" data-sn="${esc(x.id)}"><span class="th">${thumb(x,it(x.id))}</span><span class="mt"><span class="nm">${tpTag(x)}${lineTag(x)}${esc(x.n)}</span><span class="meta">${esc(x.tp?x.br:SER[x.s]||'Your entry')}${x.d?' · '+esc(fd(x.d)):''}${it(x.id).s==='own'?' · OWNED':''}</span></span><span class="mv">${snBlob&&assets?'SAVE PHOTO':'OPEN'}</span></button></li>`).join(''):emptyLi('No match. Try fewer words, or add it as a new entry in Profile.');
+}
+$('snQ').addEventListener('input',snSearch);
+$('snRes').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-sn]');if(!b)return;const id=b.dataset.sn;
+  if(snBlob&&assets){
+    b.querySelector('.mv').textContent='SAVING...';
+    try{const a=await uploadPhoto(snBlob);const old=it(id).photo;upd(id,{photo:a.id});if(okId(old)&&old!==a.id)deletePhoto(old);snBlob=null;resetScan('Photo saved.')}
+    catch(err){b.querySelector('.mv').textContent='FAILED';$('snMsg').textContent="The photo couldn't be uploaded. Check your connection and try again.";return}
+  }
+  open(id);
+});
+function resetScan(msg){$('snPrev').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg><b>Tap to take a photo</b>';$('snQ').value='';$('snRes').innerHTML='';if(msg)$('snMsg').textContent=msg}
+
+/* ---------- Install as an app (PWA) ---------- */
+if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});
+
+{const h=location.hash.slice(1);if(SCR[h]&&!/^sc-/.test(h))scr='';setScr(SCR[h]?h:'home')}
 route();
 
 /* ---------- Accounts (Supabase Auth, email magic link) ---------- */
 function authUI(email){
   $('authBtn').classList.toggle('hide',!sb);
   $('authBtn').textContent=myUid?'SIGN OUT':'SIGN IN';
-  $('who').textContent=myUid&&email?email:'';
+  $('who').textContent=myUid?(email||'Signed in'):'Not signed in';
+  const ini=myUid&&email?email[0].toUpperCase():'';
+  $('pAv').textContent=ini||'?';$('abMeT').textContent=myUid?ini||'ME':'SIGN IN';$('abMe').classList.toggle('on',!!myUid);
 }
 async function loadVault(){
   setSync('Loading your vault...');

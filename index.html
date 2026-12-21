@@ -2,15 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Capsule Vault</title>
-<meta name="description" content="Track your Dragon Ball S.H.Figuarts collection: what you own, what it's worth, and what to buy next.">
-<meta name="theme-color" content="#07070d">
+<meta name="description" content="Track your S.H.Figuarts collection: Dragon Ball, 3rd party, Chainsaw Man, Jujutsu Kaisen, My Hero Academia and Demon Slayer. What you own, what it's worth, and what to buy next.">
+<meta name="theme-color" content="#0a0a0c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Capsule Vault">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Inter:wght@400;500;600;700;800&family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-<script>try{const k=localStorage.getItem('capsule-vault-skin');if(['light','dark','namek','ocean','ember','kawaii'].includes(k)){document.documentElement.dataset.skin=k;document.documentElement.classList.add('classic')}}catch(e){}</script>
+<script>try{let k=localStorage.getItem('capsule-vault-skin')||'midnight';if(['midnight','light','dark','namek','ocean','ember','kawaii'].includes(k)){document.documentElement.dataset.skin=k;document.documentElement.classList.add('classic')}}catch(e){document.documentElement.dataset.skin='midnight';document.documentElement.classList.add('classic')}</script>
 <link rel="stylesheet" href="css/styles.css">
-</head>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -35,61 +41,76 @@
   </symbol>
 </svg>
 
-<header class="band"><div class="in skinbar">
-  <label for="skin">THEME</label>
-  <select id="skin" class="inp">
-    <option value="retro">Retro (8-bit)</option>
-    <option value="light">Light</option>
-    <option value="dark">Dark</option>
-    <option value="namek">Namek Green</option>
-    <option value="ocean">Ocean Blue</option>
-    <option value="ember">Ember Red</option>
-    <option value="kawaii">Kawaii Pink</option>
-  </select>
-  <span class="acct"><span id="who" class="who"></span><button class="pbtn" id="authBtn">SIGN IN</button></span>
-</div><div class="in top">
-  <div class="win title">
-    <h1>CAPSULE<br>VAULT</h1>
-    <p class="sub">Every Dragon Ball S.H.Figuarts, 2009 to 2027. Collect them, price them, power up your shelf.</p>
-    <div class="stats">
-      <div class="st"><b id="sOwn">0</b><span id="sOwnL">owned</span></div>
-      <div class="st"><b id="sVal">$0</b><span>power level (value)</span></div>
-      <div class="st"><b id="sPaid">$0</b><span>total paid</span></div>
-      <div class="st" id="sGainBox"><b id="sGain">$0</b><span>gain or loss</span></div>
+<header class="appbar"><div class="in abin">
+  <div class="brand"><svg viewBox="0 0 16 16" aria-hidden="true" style="color:var(--or)"><use href="#cap"/></svg><b>CAPSULE VAULT</b></div>
+  <button class="abme" id="abMe" aria-label="Your profile"><span id="abMeT">SIGN IN</span></button>
+</div></header>
+
+<main id="appMain"><div class="in">
+
+<section id="scrHome" class="scr">
+  <div class="win hero">
+    <p class="hgreet" id="hGreet"></p>
+    <div class="hlab">COLLECTION VALUE <span class="est">ESTIMATED</span></div>
+    <div class="hval" id="sVal">$0</div>
+    <div class="hchg" id="hChg"></div>
+    <div class="rng" id="hRng" role="group" aria-label="Chart range">
+      <button data-r="7" aria-pressed="false">1W</button><button data-r="30" aria-pressed="false">1M</button><button data-r="91" aria-pressed="false">3M</button><button data-r="365" aria-pressed="false">1Y</button><button data-r="0" aria-pressed="true">ALL</button>
     </div>
+    <div class="hfig"><svg id="hChart" aria-label="Collection value over time"></svg></div>
+    <div class="hstats">
+      <div class="st" id="sGainBox"><span>GAIN / LOSS</span><b id="sGain">$0</b></div>
+      <div class="st"><span>TOTAL PAID</span><b id="sPaid">$0</b></div>
+      <div class="st"><span id="sOwnL">figures owned</span><b id="sOwn">0</b></div>
+    </div>
+    <p class="note hnote">Value uses the latest price you logged for each figure (or what you paid, if you haven't logged one). It's your own record, not a live market price.</p>
   </div>
-  <div class="win tl">
+  <div class="qa">
+    <button class="qbtn" data-go="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg><span>Scan a figure</span></button>
+    <button class="qbtn" data-go="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><span>Search</span></button>
+    <button class="qbtn" data-go="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add entry</span></button>
+  </div>
+  <div class="hgrid">
+    <div class="win card"><h3 class="sec">MOST VALUABLE</h3><div id="hTop"></div></div>
+    <div class="win card"><h3 class="sec">COMPLETION</h3><div id="hComp"></div></div>
+    <div class="win card"><h3 class="sec">RECENT ACQUISITIONS</h3><ul class="mini" id="hRecent"></ul></div>
+    <div class="win card"><h3 class="sec">WISHLIST ACTIVITY</h3><ul class="mini" id="hWish"></ul></div>
+    <div class="win card"><h3 class="sec">RECENTLY VIEWED</h3><ul class="mini" id="hViewed"></ul></div>
+    <div class="win card"><h3 class="sec">COMING SOON</h3><ul class="mini" id="hSoon"></ul></div>
+  </div>
+</section>
+
+<section id="scrBrowse" class="scr hide">
+  <h2 class="scrh" id="brT">COLLECTION</h2>
+  <div class="lines" id="lines" role="group" aria-label="Figure line"></div>
+  <div class="win tl" id="tlBox">
     <div class="tlh"><h2 id="tlT">RELEASES BY YEAR</h2><span class="key"><i class="k1"></i>released<i class="k2"></i>owned</span></div>
     <div class="yrs" id="yrs"></div>
     <div class="lbl" id="lbl"></div>
   </div>
-</div></header>
-
-<div class="band bar"><div class="in">
-  <div class="tabs" id="tabs">
-    <button class="pbtn" data-v="all" aria-pressed="true">ROSTER<em id="cAll"></em></button>
-    <button class="pbtn tpb" data-v="tp" aria-pressed="false" title="Independent, unlicensed makers">3RD PARTY<em id="cTp"></em></button>
-    <button class="pbtn" data-v="own" aria-pressed="false">OWNED<em id="cOwn"></em></button>
-    <button class="pbtn" data-v="want" aria-pressed="false">WISHLIST<em id="cWant"></em></button>
-    <button class="pbtn" data-v="deal" aria-pressed="false" id="tDeal">DEALS<em id="cDeal"></em></button>
-    <button class="pbtn" data-v="soon" aria-pressed="false">COMING<em id="cSoon"></em></button>
-    <button class="pbtn" data-v="shelf" aria-pressed="false">SHELF</button>
-    <button class="pbtn" data-v="badges" aria-pressed="false">BADGES<em id="cBadge"></em></button>
-    <button class="pbtn" data-v="ai" aria-pressed="false">AI LAB</button>
-    <button class="pbtn gold" id="wBtn">★ MAKE A WISH</button>
+  <div class="bar">
+    <div class="tabs" id="tabs">
+      <button class="pbtn" data-v="all" data-scr="col" aria-pressed="true">ROSTER<em id="cAll"></em></button>
+      <button class="pbtn tpb" data-v="tp" data-scr="col" aria-pressed="false" title="Independent, unlicensed makers">3RD PARTY<em id="cTp"></em></button>
+      <button class="pbtn" data-v="own" data-scr="col" aria-pressed="false">OWNED<em id="cOwn"></em></button>
+      <button class="pbtn" data-v="shelf" data-scr="col" aria-pressed="false">SHELF</button>
+      <button class="pbtn" data-v="want" data-scr="disc" aria-pressed="false">WISHLIST<em id="cWant"></em></button>
+      <button class="pbtn" data-v="deal" data-scr="disc" aria-pressed="false" id="tDeal">DEALS<em id="cDeal"></em></button>
+      <button class="pbtn" data-v="soon" data-scr="disc" aria-pressed="false">COMING<em id="cSoon"></em></button>
+      <button class="pbtn" data-v="ai" data-scr="scan" aria-pressed="false">AI LAB</button>
+      <button class="pbtn gold" id="wBtn" data-scr="disc">★ MAKE A WISH</button>
+    </div>
+    <div class="f" id="fbox">
+      <input id="q" class="inp q" type="search" placeholder="Search Goku, Vegeta, Cell..." aria-label="Search figures">
+      <select id="fs" class="inp" aria-label="Series"><option value="">All series</option></select>
+      <select id="ft" class="inp" aria-label="Release type"><option value="">All types</option></select>
+      <select id="fb" class="inp hide" aria-label="Maker"><option value="">All makers</option></select>
+      <select id="so" class="inp" aria-label="Sort">
+        <option value="new">Newest</option><option value="old">Oldest</option><option value="az">A to Z</option><option value="val">Top value</option><option value="gain">Top gain</option><option value="rare">Rarest</option>
+      </select>
+      <button class="inp vw" id="vw" aria-label="Switch between list and grid">GRID</button>
+    </div>
   </div>
-  <div class="f" id="fbox">
-    <input id="q" class="inp q" type="search" placeholder="Search Goku, Vegeta, Cell..." aria-label="Search figures">
-    <select id="fs" class="inp" aria-label="Series"><option value="">All series</option></select>
-    <select id="ft" class="inp" aria-label="Release type"><option value="">All types</option></select>
-    <select id="fb" class="inp hide" aria-label="Maker"><option value="">All makers</option></select>
-    <select id="so" class="inp" aria-label="Sort">
-      <option value="new">Newest</option><option value="old">Oldest</option><option value="az">A to Z</option><option value="val">Top value</option><option value="gain">Top gain</option><option value="rare">Rarest</option>
-    </select>
-  </div>
-</div></div>
-
-<main class="band" style="padding-top:12px"><div class="in">
   <div id="tpNote" class="win tpnote hide">
     <h3 class="sec">3RD PARTY FIGURES</h3>
     <p>Releases from independent makers like Demoniacal Fit, Kong Studios and Tonsen Arttoys. They are unlicensed and not made by or affiliated with Bandai, but they are original sculpts, not bootleg copies of S.H.Figuarts. They're kept out of the official roster, timeline and character completion, but anything you own still counts toward your collection value and price tracking.</p>
@@ -161,17 +182,52 @@
     </div>
     <datalist id="catList"></datalist>
   </div>
-  <div id="vBadges" class="hide">
+  <p class="note" id="catNote"></p>
+</section>
+
+<section id="scrScan" class="scr hide">
+  <h2 class="scrh">SCAN</h2>
+  <div class="win snbox">
+    <button class="snview" id="snView" aria-label="Take or choose a photo">
+      <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
+      <span id="snPrev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg><b>Tap to take a photo</b></span>
+    </button>
+    <input type="file" id="snFile" accept="image/*" capture="environment" hidden>
+    <h3 class="sec" style="margin-top:16px">WHICH FIGURE IS IT?</h3>
+    <input id="snQ" class="inp" type="search" placeholder="Type a name, e.g. Perfect Cell or Gojo" aria-label="Find the figure">
+    <ul class="mini" id="snRes"></ul>
+    <p class="note" id="snMsg">Automatic AI identification isn't switched on yet, so for now you pick the figure yourself. If you're signed in, your photo is saved to that figure.</p>
+  </div>
+</section>
+
+<section id="scrProf" class="scr hide">
+  <h2 class="scrh">PROFILE</h2>
+  <div class="win pcard">
+    <div class="avatar" id="pAv">?</div>
+    <div class="pinfo"><b id="who">Not signed in</b><span class="note" id="sync">Saved on this device.</span></div>
+    <button class="pbtn gold" id="authBtn">SIGN IN</button>
+  </div>
+  <div class="win pcard2">
+    <h3 class="sec">THEME</h3>
+    <select id="skin" class="inp" aria-label="Theme">
+      <option value="midnight">Midnight (default)</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark Purple</option>
+      <option value="retro">Retro (8-bit)</option>
+      <option value="namek">Namek Green</option>
+      <option value="ocean">Ocean Blue</option>
+      <option value="ember">Ember Red</option>
+      <option value="kawaii">Kawaii Pink</option>
+    </select>
+  </div>
+  <div id="vBadges">
     <h3 class="sec bhd" id="bSum"></h3>
     <div class="bgrid" id="bgrid"></div>
     <h3 class="sec bhd">CHARACTER COMPLETION</h3>
     <p class="note" style="margin-top:0">Tap a character to see every release in the roster.</p>
     <div class="chars" id="chars"></div>
   </div>
-  <p class="note">Catalog from the Kanzenshuu S.H.Figuarts list and Tamashii Web announcements, current to November 2026. Dates are Japanese release months. Rarity stars are an estimate from how each figure was sold.</p>
-</div></main>
-
-<footer class="band"><div class="in">
+  <h3 class="sec bhd">COLLECTION TOOLS</h3>
   <div class="ft">
     <div class="win">
       <h2>NEW ENTRY</h2>
@@ -193,10 +249,19 @@
       <p id="rMsg" class="note"></p>
     </div>
   </div>
-  <p class="sync" id="sync">Saved on this device.</p>
   <p class="note"><a href="privacy.html" style="color:inherit">Privacy</a> · <a href="https://github.com/mbeeler-dev/capsule-vault" style="color:inherit" rel="noopener">Source code</a></p>
-  <p class="note">Capsule Vault is a free, fan-made project and is not affiliated with or endorsed by Bandai, Bandai Spirits, Toei Animation, Bird Studio/Shueisha or any third-party figure maker. Dragon Ball, S.H.Figuarts and all related names are trademarks of their respective owners and are used here only to identify products.</p>
-</div></footer>
+  <p class="note">Capsule Vault is a free, fan-made project and is not affiliated with or endorsed by Bandai, Bandai Spirits, Toei Animation, Bird Studio/Shueisha, Shueisha, MAPPA, ufotable, Bones or any third-party figure maker. Dragon Ball, S.H.Figuarts and all related names are trademarks of their respective owners and are used here only to identify products.</p>
+</section>
+
+</div></main>
+
+<nav class="bnav" id="bnav" aria-label="Main">
+  <button data-scr="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+  <button data-scr="col"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Collection</span></button>
+  <button data-scr="scan" class="bscan" aria-label="Scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg></button>
+  <button data-scr="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6L20 9.3l-4 4.1.9 5.9L12 16.6 7.1 19.3 8 13.4 4 9.3l5.4-.7z"/></svg><span>Discover</span></button>
+  <button data-scr="prof"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span>Profile</span></button>
+</nav>
 
 <div class="scrim" id="wish" role="dialog" aria-modal="true" aria-labelledby="wTitle">
   <div class="win sheet wsheet">
@@ -234,7 +299,7 @@
   <main class="band" style="padding-top:0"><div class="in">
     <p class="shsum" id="spSum"></p>
     <div class="shelf" id="spShelf"></div>
-    <p class="note">Shared from Capsule Vault, a Dragon Ball S.H.Figuarts collection tracker.</p>
+    <p class="note">Shared from Capsule Vault, an S.H.Figuarts collection tracker.</p>
   </div></main>
 </section>
 
@@ -278,6 +343,9 @@
       <label class="fl">Condition<select id="eCond" class="inp"><option value="">—</option><option>Sealed / MISB</option><option>Opened, complete</option><option>Loose</option><option>Missing parts</option></select></label>
       <label class="fl">Bought on<input id="eDate" class="inp" type="date"></label>
       <label class="fl">Wishlist target ($)<input id="eTarget" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label class="fl">Copies owned<input id="eQty" class="inp" type="number" inputmode="numeric" min="1" step="1" placeholder="1"></label>
+      <label class="fl">Bought from<input id="eShop" class="inp" maxlength="80" placeholder="e.g. eBay, BigBadToyStore"></label>
+      <label class="fl">Stored in<input id="eSpot" class="inp" maxlength="80" placeholder="e.g. Shelf 2, box in closet"></label>
     </div>
     <label class="fl" style="margin-top:10px">Notes<textarea id="eNotes" class="inp" rows="2" placeholder="Where you bought it, box condition, bonus parts..."></textarea></label>
     <div class="acts">
@@ -286,6 +354,7 @@
     </div>
   </div>
 </div>
+
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script type="module" src="js/app.js"></script>
