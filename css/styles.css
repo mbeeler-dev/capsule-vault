@@ -573,3 +573,5 @@ table.cmp{border-collapse:separate;border-spacing:0;width:100%;min-width:420px}
   .spot{grid-template-columns:80px minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:no-preference){@keyframes up{from{transform:translateY(40px);opacity:.4}}#scrim.show .sheet{animation:up .22s ease-out}}
+.f{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto auto}
+@media(max-width:600px){.f{grid-template-columns:repeat(6,minmax(0,1fr))}.f .q{grid-column:1/-1}.f select{grid-column:span 2}.f .vw{grid-column:span 3}}
