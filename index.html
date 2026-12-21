@@ -107,11 +107,13 @@
       <button class="pbtn" data-v="shelf" data-scr="col" aria-pressed="false">SHELVES</button>
       <button class="pbtn" data-v="chars" data-scr="col" aria-pressed="false">COMPLETION</button>
       <button class="pbtn" data-v="hist" data-scr="col" aria-pressed="false">SOLD<em id="cHist"></em></button>
+      <button class="pbtn" data-v="money" data-scr="col" aria-pressed="false">SPENDING</button>
       <button class="pbtn" data-v="deal" data-scr="disc" aria-pressed="false" id="tDeal">DEALS<em id="cDeal"></em></button>
       <button class="pbtn" data-v="soon" data-scr="disc" aria-pressed="false">COMING<em id="cSoon"></em></button>
       <button class="pbtn" data-v="pre" data-scr="disc" aria-pressed="false">PREORDERS<em id="cPre"></em></button>
       <button class="pbtn" data-v="swap" data-scr="disc" aria-pressed="false">FOR SALE / TRADE<em id="cSwap"></em></button>
       <button class="pbtn" data-v="cmp" data-scr="disc" aria-pressed="false">COMPARE<em id="cCmp"></em></button>
+      <button class="pbtn" data-v="trade" data-scr="disc" aria-pressed="false">TRADE CALCULATOR</button>
       <button class="pbtn" data-v="ai" data-scr="scan" aria-pressed="false">AI LAB</button>
       <button class="pbtn gold" id="wBtn" data-scr="disc">★ MAKE A WISH</button>
     </div>
@@ -175,6 +177,19 @@
     <div class="cmpwrap"><table class="cmp" id="cmpT"></table></div>
     <div class="pacts"><button class="pbtn hide" id="cmpClr">CLEAR COMPARE</button></div>
   </div>
+  <div id="vTrade" class="hide">
+    <div class="tgrid">
+      <div class="win tside"><h3 class="sec">YOU GIVE</h3><input class="inp" id="tgQ" type="search" placeholder="Add a figure you'd give" aria-label="Search figures to give"><ul class="mini" id="tgRes"></ul><ul class="tlist" id="tgList"></ul>
+        <label class="fl">Cash you add ($)<input class="inp" id="tgCash" type="number" inputmode="decimal" min="0" step="0.01"></label><div class="ttot" id="tgTot"></div></div>
+      <div class="win tside"><h3 class="sec">YOU GET</h3><input class="inp" id="trQ" type="search" placeholder="Add a figure you'd get" aria-label="Search figures to get"><ul class="mini" id="trRes"></ul><ul class="tlist" id="trList"></ul>
+        <label class="fl">Cash you receive ($)<input class="inp" id="trCash" type="number" inputmode="decimal" min="0" step="0.01"></label><div class="ttot" id="trTot"></div></div>
+    </div>
+    <div class="win tsum" id="tSum"></div>
+    <div class="pacts"><button class="pbtn" id="tSave">SAVE TRADE</button><button class="pbtn gold" id="tDone">MARK TRADE COMPLETED</button><button class="pbtn" id="tClear">CLEAR</button></div>
+    <p class="note">Values start from the latest price you logged (or the launch price) and you can type your own. Value isn't everything: a trade is good if you're happy with what you get.</p>
+    <h3 class="sec bhd">TRADE HISTORY</h3><ul class="mini" id="tHist"></ul>
+  </div>
+  <div id="vMoney" class="hide"><div class="hgrid" id="mGrid"></div></div>
   <div id="vAi" class="hide">
     <div class="seg aiseg" id="aiSeg">
       <button class="pbtn" data-t="tId" aria-pressed="true">SNAP TO ID</button>
@@ -281,6 +296,17 @@
       <p>Add a release that isn't listed, a variant or a reissue.</p>
       <input id="nName" class="inp" placeholder="Figure name" aria-label="New figure name" style="margin-bottom:8px">
       <div class="logr"><input id="nDate" class="inp" type="month" aria-label="Release month"><button class="pbtn gold" id="nAdd">ADD</button></div>
+    </div>
+    <div class="win">
+      <h2>EXPORT</h2>
+      <p>Download every record as a spreadsheet (CSV) or a full backup file (JSON).</p>
+      <div class="pacts" style="margin-top:0"><button class="pbtn" id="xCsv">DOWNLOAD CSV</button><button class="pbtn" id="xJson">DOWNLOAD JSON</button></div>
+    </div>
+    <div class="win" id="impBox">
+      <h2>IMPORT CSV</h2>
+      <p>Bring in a spreadsheet from another tracker. You'll match the columns and preview it before anything changes.</p>
+      <button class="pbtn" id="iPick">CHOOSE CSV FILE</button><input type="file" id="iFile" accept=".csv,text/csv" hidden>
+      <div id="iMap"></div>
     </div>
     <div class="win">
       <h2>SAVE FILE</h2>

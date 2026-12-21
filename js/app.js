@@ -44,7 +44,7 @@ const stars=n=>n?'★'.repeat(n)+'☆'.repeat(4-n):'';
 const okId=v=>typeof v==='string'&&/^[0-9a-f-]{36}\/[\w.-]{1,80}$/.test(v);
 const photoUrl=p=>sb?sb.storage.from('photos').getPublicUrl(p).data.publicUrl:'';
 const fresh=()=>({items:{},custom:[]});
-const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(o.photoPref==='catalog')s.photoPref='catalog';if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
+const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(o.photoPref==='catalog')s.photoPref='catalog';if(Array.isArray(o.trades))s.trades=o.trades.filter(t=>t&&typeof t.id==='string').slice(-200);if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal),budget:num(o.dash.budget)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
 let state=fresh();
 try{const r=localStorage.getItem(KEY);if(r)state=norm(JSON.parse(r))}catch(e){}
 let view='all',year=null,cur=null,ref=null,assets=null,writing=false,again=false,saveT=null;
@@ -350,12 +350,13 @@ function render(){
   }
   if(scr==='home')home(L);
   if(scr==='prof'){badges(L,A);dashCfgUI()}
-  const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',panel=sv||av||cv||mv;
+  const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',tv2=view==='trade',yv=view==='money',panel=sv||av||cv||mv||tv2||yv;
+  $('vTrade').classList.toggle('hide',!tv2);$('vMoney').classList.toggle('hide',!yv);
   $('list').classList.toggle('hide',panel);$('vShelf').classList.toggle('hide',!sv);$('vAi').classList.toggle('hide',!av);$('vChars').classList.toggle('hide',!cv);$('vCmp').classList.toggle('hide',!mv);$('fbox').classList.toggle('hide',panel);
   $('bulk').classList.toggle('hide',!selMode||panel||!br);
   const tv=view==='tp';$('tpNote').classList.toggle('hide',!tv);$('fb').classList.toggle('hide',!tv);$('ft').classList.toggle('hide',tv);
   
-  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else if(cv)badges(L,A);else if(mv)cmpView();else list(L)}
+  if(br){if(sv){shelfView(L);scPanel()}else if(av)aiAvail();else if(cv)badges(L,A);else if(mv)cmpView();else if(tv2)tradeView();else if(yv)moneyView(L);else list(L)}
   checkBadges(A);
 }
 function setView(v){view=v;render()}
@@ -900,7 +901,7 @@ function homeMore(L,own){
   $('hMove').innerHTML=mv.length?mv.map(m=>mini(m.x,`<span class="${m.d>=0?'up':'dn'}">${m.d>=0?'+':'-'}${esc(money(Math.abs(m.d)))}${m.a?' ('+esc(pct(m.d/m.a))+')':''}</span>`)).join('')+'<li class="mempty">From your first to your latest logged price.</li>':emptyLi('Log at least two prices on a figure to see how its value moved.');
   const mons=[];const now=new Date();for(let k=5;k>=0;k--){const dt=new Date(now.getFullYear(),now.getMonth()-k,1);mons.push(dt.toISOString().slice(0,7))}
   const sp=Object.fromEntries(mons.map(m=>[m,0]));
-  for(const x of all()){const i=it(x.id);if(!i.s||i.s==='want')continue;const m=(i.date||'').slice(0,7);if(m in sp)sp[m]+=(i.paid||0)+(i.shipc||0)+(i.fees||0);for(const c of (Array.isArray(i.copies)?i.copies:[])){const cm=(c.d||'').slice(0,7);if(cm in sp)sp[cm]+=+c.p||0}}
+  for(const x of all()){const i=it(x.id);if(!i.s||i.s==='want'||i.s==='pre')continue;const m=(i.date||'').slice(0,7);if(m in sp&&!i.viaTrade)sp[m]+=(i.paid||0)+(i.shipc||0)+(i.fees||0);for(const c of (Array.isArray(i.copies)?i.copies:[])){const cm=(c.d||'').slice(0,7);if(cm in sp)sp[cm]+=+c.p||0}}
   const mx=Math.max(1,...Object.values(sp)),tot=Object.values(sp).reduce((a,b)=>a+b,0);
   $('hSpend').innerHTML=tot?`<div class="bars">${mons.map(m=>`<div class="bcol"><span class="bv">${sp[m]?esc(money(sp[m])):''}</span><span class="bb"><i style="height:${sp[m]/mx*100}%"></i></span><span class="bl">${esc(MON[+m.slice(5)-1])}</span></div>`).join('')}</div><p class="note">${esc(money(tot))} in the last 6 months, from purchase dates you entered.</p>`:'<p class="note">Add a "Bought on" date and price to your figures to see monthly spending.</p>';
   const goal=state.dash&&state.dash.goal,on=own.length;
@@ -949,6 +950,137 @@ $('bulkGo').addEventListener('click',()=>{
   for(const id of sel){if(st!=='-'){const pt={s:st||null};if((st==='sold'||st==='traded')&&!it(id).soldOn)pt.soldOn=today();upd(id,pt)}}
   if(shId){const z=(state.shelves||[]).find(q=>q.id===shId);if(z){z.ids=[...new Set([...z.ids,...sel])];persist()}}
   toast('BULK EDIT',sel.size+' figure'+(sel.size===1?'':'s')+' updated');sel.clear();$('bulkN').textContent='0 selected';$('bulkS').value='-';$('bulkSh').value='';render()});
+
+/* ---------- Trade calculator ---------- */
+let tDraft={give:[],get:[],cashIn:null,cashOut:null};
+const tVal=x=>{const v=valOf(x);return v!=null?v:retail(x)};
+const tConf=x=>{const cut=new Date(Date.now()-180*864e5).toISOString().slice(0,10),n=(it(x.id).hist||[]).filter(q=>q[0]>=cut).length;return n>=6?'high':n>=3?'moderate':n?'low':'none'};
+function tSearch(q,box,side){
+  q=q.trim().toLowerCase();if(q.length<2){$(box).innerHTML='';return}
+  const ws=q.split(/\s+/),pool=all().filter(x=>{const h=(x.n+' '+(x.ch||'')+' '+(x.br||'')).toLowerCase();return ws.every(w=>h.includes(w))});
+  if(side==='give')pool.sort((a,b)=>has(b)-has(a));
+  $(box).innerHTML=pool.slice(0,8).map(x=>`<li><button class="mrow" data-tadd="${side}" data-id="${esc(x.id)}"><span class="th">${thumb(x,it(x.id))}</span><span class="mt"><span class="nm">${esc(x.n)}</span><span class="meta">${esc(x.tp?x.br:SER[x.s]||'')}${has(x)?' · OWNED':''}</span></span><span class="mv">ADD</span></button></li>`).join('')||emptyLi('No match.');
+}
+function tSide(side){
+  const rows=tDraft[side];let t=0;
+  $(side==='give'?'tgList':'trList').innerHTML=rows.map((r,k)=>{const x=byId(r.id);if(!x)return'';const v=r.v!=null?r.v:tVal(x);t+=v||0;const i=it(x.id),c=tConf(x);
+    return `<li><span class="th">${thumb(x,i)}</span><span class="mt"><span class="nm">${esc(x.n)}</span><span class="meta">${esc(i.cond||'condition not set')} · ${r.v!=null?'your value':valOf(x)!=null?'logged value, '+c+' confidence':x.rt||i.msrp?'launch price':'no value yet'}</span></span><input class="inp" type="number" inputmode="decimal" min="0" step="0.01" data-tv="${side}:${k}" value="${v!=null?esc(v):''}" placeholder="$" aria-label="Value of ${esc(x.n)}"><button class="x" data-trm="${side}:${k}" aria-label="Remove ${esc(x.n)}">✕</button></li>`}).join('');
+  return t;
+}
+function tradeView(){
+  const g=tSide('give')+(tDraft.cashIn||0),r=tSide('get')+(tDraft.cashOut||0);
+  $('tgCash').value=tDraft.cashIn??'';$('trCash').value=tDraft.cashOut??'';
+  $('tgTot').textContent='Total: '+money(g);$('trTot').textContent='Total: '+money(r);
+  const d=r-g,missing=[...tDraft.give,...tDraft.get].filter(q=>{const x=byId(q.id);return x&&q.v==null&&tVal(x)==null}).length;
+  $('tSum').innerHTML=(tDraft.give.length||tDraft.get.length)?`<div class="tbal"><span>You give <b>${esc(money(g))}</b></span><span>You get <b>${esc(money(r))}</b></span></div><div class="tbar"><i style="left:${Math.max(4,Math.min(96,50+(g+r?d/(g+r)*50:0)))}%"></i></div><p class="${d>=0?'up':'dn'}" style="margin:8px 0 0;font-weight:700">${d===0?'Even trade':d>0?'You come out '+money(d)+' ahead':'You give up '+money(-d)+' more'}</p>${missing?`<p class="note">${missing} figure${missing===1?' has':'s have'} no value yet. Type one in so the totals are complete.</p>`:''}`:'<p class="note" style="margin:0">Add figures to each side to compare the trade.</p>';
+  const H=(state.trades||[]).slice().reverse();
+  $('tHist').innerHTML=H.length?H.map(t=>`<li class="thist"><div><b>${esc(fdd(t.d))}${t.done?' · COMPLETED':' · SAVED'}</b><span class="meta">Give: ${esc(t.give.map(q=>(byId(q.id)||{n:q.id}).n).join(', ')||'—')}${t.cashIn?' + '+esc(money(t.cashIn)):''}</span><span class="meta">Get: ${esc(t.get.map(q=>(byId(q.id)||{n:q.id}).n).join(', ')||'—')}${t.cashOut?' + '+esc(money(t.cashOut)):''}</span><span class="meta">${esc(money(t.tg))} for ${esc(money(t.tr))}</span></div><div class="pacts" style="margin:0">${t.done?'':`<button class="pbtn" data-tload="${esc(t.id)}">OPEN</button>`}<button class="pbtn" data-tdel="${esc(t.id)}">DELETE</button></div></li>`).join(''):emptyLi('Saved and completed trades show up here.');
+}
+const tTotals=()=>{const sum=side=>tDraft[side].reduce((a,q)=>{const x=byId(q.id);return a+((q.v!=null?q.v:x&&tVal(x))||0)},0);return{tg:sum('give')+(tDraft.cashIn||0),tr:sum('get')+(tDraft.cashOut||0)}};
+$('tgQ').addEventListener('input',()=>tSearch($('tgQ').value,'tgRes','give'));
+$('trQ').addEventListener('input',()=>tSearch($('trQ').value,'trRes','get'));
+$('vTrade').addEventListener('click',e=>{
+  const a=e.target.closest('[data-tadd]');if(a){const side=a.dataset.tadd;if(!tDraft[side].some(q=>q.id===a.dataset.id)&&tDraft[side].length<12)tDraft[side].push({id:a.dataset.id,v:null});$(side==='give'?'tgQ':'trQ').value='';$(side==='give'?'tgRes':'trRes').innerHTML='';return tradeView()}
+  const rm=e.target.closest('[data-trm]');if(rm){const [side,k]=rm.dataset.trm.split(':');tDraft[side].splice(+k,1);return tradeView()}
+  const ld=e.target.closest('[data-tload]');if(ld){const t=(state.trades||[]).find(q=>q.id===ld.dataset.tload);if(t)tDraft={give:t.give.map(q=>({...q})),get:t.get.map(q=>({...q})),cashIn:t.cashIn,cashOut:t.cashOut,from:t.id};return tradeView()}
+  const dl=e.target.closest('[data-tdel]');if(dl){snap('Trade deleted');state.trades=(state.trades||[]).filter(q=>q.id!==dl.dataset.tdel);persist();return tradeView()}
+});
+$('vTrade').addEventListener('change',e=>{const el=e.target.closest('[data-tv]');if(!el)return;const [side,k]=el.dataset.tv.split(':');if(tDraft[side][+k])tDraft[side][+k].v=num(el.value);tradeView()});
+$('tgCash').addEventListener('change',()=>{tDraft.cashIn=num($('tgCash').value);tradeView()});
+$('trCash').addEventListener('change',()=>{tDraft.cashOut=num($('trCash').value);tradeView()});
+function tRecord(done){
+  if(!tDraft.give.length&&!tDraft.get.length)return null;
+  const {tg,tr}=tTotals(),fix=side=>tDraft[side].map(q=>{const x=byId(q.id);return{id:q.id,v:q.v!=null?q.v:x?tVal(x):null}});
+  const rec={id:tDraft.from||'tr'+Date.now().toString(36),d:today(),give:fix('give'),get:fix('get'),cashIn:tDraft.cashIn||0,cashOut:tDraft.cashOut||0,tg,tr,done:!!done};
+  state.trades=(state.trades||[]).filter(q=>q.id!==rec.id).concat(rec);return rec;
+}
+$('tSave').addEventListener('click',()=>{const r=tRecord(false);if(r){tDraft.from=r.id;persist();toast('TRADE SAVED','Find it under Trade history');tradeView()}});
+$('tDone').addEventListener('click',()=>{
+  if(!tDraft.give.length&&!tDraft.get.length)return;
+  if(!confirm('Mark this trade as completed? Figures you give become "Traded" and figures you get are added to your vault.'))return;
+  snap('Trade completed');const rec=tRecord(true);
+  for(const q of rec.give){const pt={s:'traded',soldOn:today()};if(q.v!=null)pt.soldFor=q.v;upd(q.id,pt)}
+  for(const q of rec.get){const base=rec.get.reduce((a,z)=>a+(z.v||0),0);const paid=base?Math.round((q.v||0)/base*Math.max(0,rec.tg-rec.cashOut)*100)/100:Math.round(Math.max(0,rec.tg-rec.cashOut)/rec.get.length*100)/100;upd(q.id,{s:'own',date:today(),paid,shop:'Trade',viaTrade:true})}
+  tDraft={give:[],get:[],cashIn:null,cashOut:null};toast('TRADE COMPLETED','Your vault is updated');render();
+});
+$('tClear').addEventListener('click',()=>{tDraft={give:[],get:[],cashIn:null,cashOut:null};tradeView()});
+
+/* ---------- Spending ---------- */
+// Every number here comes from prices and dates you entered. Value is never mixed into spending.
+function purchases(){
+  const out=[];
+  for(const x of all()){const i=it(x.id);if(!i.s||i.s==='want')continue;
+    if(i.viaTrade){for(const c of (Array.isArray(i.copies)?i.copies:[]))if(+c.p)out.push({x,d:c.d||'',amt:+c.p,pre:false});continue}  // got in a trade: no money spent
+    const main=(i.paid||0)+(i.shipc||0)+(i.fees||0);if(main)out.push({x,d:i.date||'',amt:main,pre:i.s==='pre'});
+    for(const c of (Array.isArray(i.copies)?i.copies:[]))if(+c.p)out.push({x,d:c.d||'',amt:+c.p,pre:false})}
+  return out;
+}
+function moneyView(L){
+  const P=purchases(),dated=P.filter(p=>p.d),y=today().slice(0,4),m=today().slice(0,7);
+  const spentAll=P.filter(p=>!p.pre).reduce((a,p)=>a+p.amt,0),thisYear=dated.filter(p=>p.d.startsWith(y)&&!p.pre).reduce((a,p)=>a+p.amt,0),thisMonth=dated.filter(p=>p.d.startsWith(m)&&!p.pre).reduce((a,p)=>a+p.amt,0);
+  const preC=P.filter(p=>p.pre).reduce((a,p)=>a+p.amt,0)+L.filter(x=>it(x.id).s==='pre').reduce((a,x)=>a+(it(x.id).bal||0),0);
+  const byYear={},byMaker={},byChar={};for(const p of P){if(p.pre)continue;if(p.d){const yy=p.d.slice(0,4);byYear[yy]=(byYear[yy]||0)+p.amt}const mk=p.x.tp?p.x.br:p.x.t==='C'?'Your entries':'Bandai Spirits';byMaker[mk]=(byMaker[mk]||0)+p.amt;const ck=charKey(p.x)||'Other';byChar[ck]=(byChar[ck]||0)+p.amt}
+  const n=P.filter(p=>!p.pre).length,avg=n?spentAll/n:0,bud=state.dash&&state.dash.budget;
+  const top=(o,k=6)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,k);
+  const barsOf=o=>{const e=top(o),mx=Math.max(1,...e.map(q=>q[1]));return e.length?e.map(([k,v])=>`<div class="hbar"><span>${esc(k)}</span><span class="prog"><i style="width:${v/mx*100}%;background:var(--acc)"></i></span><em>${esc(money(v))}</em></div>`).join(''):'<p class="note">Nothing yet.</p>'};
+  const yrs=Object.keys(byYear).sort().reverse();
+  $('mGrid').innerHTML=`
+  <div class="win card"><h3 class="sec">MONEY SPENT</h3><div class="hstats"><div class="st"><span>THIS MONTH</span><b>${esc(money(thisMonth))}</b></div><div class="st"><span>THIS YEAR</span><b>${esc(money(thisYear))}</b></div><div class="st"><span>ALL TIME</span><b>${esc(money(spentAll))}</b></div><div class="st"><span>PURCHASES</span><b>${n}</b></div><div class="st"><span>AVERAGE</span><b>${esc(money(avg))}</b></div><div class="st"><span>PREORDERS</span><b>${esc(money(preC))}</b></div></div><p class="note">Spending counts what you paid, shipping and fees, including extra copies. Preorders are money committed but not yet spent on figures in hand. ${(u=>u?u+' purchase'+(u===1?' has':'s have')+' no date, so '+(u===1?'it only counts':'they only count')+' in All time.':'')(P.filter(p=>!p.pre&&!p.d).length)} Figures you got in a trade aren't counted as spending.</p></div>
+  <div class="win card"><h3 class="sec">MONTHLY BUDGET</h3><label class="fl">Budget per month ($)<input class="inp" id="mBud" type="number" inputmode="decimal" min="0" step="1" value="${bud??''}" placeholder="e.g. 150"></label>${bud?`<div class="gbig" style="margin-top:10px"><b>${esc(money(Math.max(0,bud-thisMonth)))}</b> left this month</div><span class="prog"><i style="width:${Math.min(100,thisMonth/bud*100)}%;background:${thisMonth>bud?'var(--dn)':'var(--acc)'}"></i></span><p class="note">${esc(money(thisMonth))} of ${esc(money(bud))} spent${thisMonth>bud?', over budget':''}.</p>`:'<p class="note">Set a budget to see what\'s left this month.</p>'}</div>
+  <div class="win card"><h3 class="sec">BY YEAR</h3>${yrs.length?yrs.map(k=>`<div class="hbar"><span>${k}</span><span class="prog"><i style="width:${byYear[k]/Math.max(...Object.values(byYear))*100}%;background:var(--acc)"></i></span><em>${esc(money(byYear[k]))}</em></div>`).join(''):'<p class="note">Add "Bought on" dates to see spending by year.</p>'}</div>
+  <div class="win card"><h3 class="sec">BY MAKER</h3>${barsOf(byMaker)}</div>
+  <div class="win card"><h3 class="sec">BY CHARACTER</h3>${barsOf(byChar)}</div>
+  <div class="win card"><h3 class="sec">BIGGEST PURCHASES</h3><ul class="mini">${P.filter(p=>!p.pre).sort((a,b)=>b.amt-a.amt).slice(0,5).map(p=>mini(p.x,esc(money2(p.amt)))).join('')||emptyLi('Nothing yet.')}</ul></div>`;
+  $('mBud').addEventListener('change',()=>{const v=num($('mBud').value);state.dash=Object.assign({},state.dash,{budget:v});persist();moneyView(all())});
+}
+
+/* ---------- CSV / JSON export and CSV import ---------- */
+const csvCell=v=>{v=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+const COLS=['id','name','line','series','maker','released','status','copies','paid','shipping','fees','total_cost','value','retail','condition','packaging','bought_on','bought_from','stored_in','wish_target','sold_for','sold_on','grail','barcode','mods','notes'];
+function exportRows(){return all().filter(x=>{const i=it(x.id);return i.s||i.fav||i.notes||i.hist}).map(x=>{const i=it(x.id);return[x.id,x.n,x.tp?'3rd party':LINES[lineOf(x)].n,SER[x.s]||'',x.tp?x.br:x.t==='C'?'Your entry':'Bandai Spirits',x.d,STAT[i.s||''],nCopies(i),i.paid,i.shipc,i.fees,cost(i)||'',valOf(x),retail(x),i.cond,i.pack,i.date,i.shop,i.spot,i.target,i.soldFor,i.soldOn,i.fav?'yes':'',i.bar,i.mods,i.notes]})}
+$('xCsv').addEventListener('click',()=>{const t=[COLS,...exportRows()].map(r=>r.map(csvCell).join(',')).join('\r\n');download(`capsule-vault-${today()}.csv`,'\ufeff'+t,'text/csv');toast('EXPORTED',exportRows().length+' figures')});
+$('xJson').addEventListener('click',()=>{download(`capsule-vault-${today()}.json`,JSON.stringify({app:'capsule-vault',v:2,exported:new Date().toISOString(),...state},null,1),'application/json');state.backedUp=today();persist()});
+function parseCSV(t){const rows=[];let row=[],f='',q=false;t=t.replace(/^\ufeff/,'');for(let k=0;k<t.length;k++){const c=t[k];if(q){if(c==='"'){if(t[k+1]==='"'){f+='"';k++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[k+1]==='\n')k++;row.push(f);rows.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(v=>v.trim()))}
+const IMPF=[['id','Figure id'],['name','Figure name'],['status','Status'],['paid','Paid'],['value','Current value'],['condition','Condition'],['bought_on','Bought on'],['bought_from','Bought from'],['stored_in','Stored in'],['wish_target','Wishlist target'],['copies','Copies'],['notes','Notes']];
+const GUESS={id:/^(id|figure.?id)$/i,name:/name|figure|title|item/i,status:/status|owned|state/i,paid:/paid|price|cost|purchase/i,value:/value|worth|market/i,condition:/cond/i,bought_on:/date|bought.?on|purchased/i,bought_from:/store|shop|seller|from|retailer/i,stored_in:/stor|location|shelf/i,wish_target:/target/i,copies:/cop|qty|quantity|count/i,notes:/note|comment/i};
+let imp=null;
+$('iPick').addEventListener('click',()=>$('iFile').click());
+$('iFile').addEventListener('change',async()=>{const f=$('iFile').files[0];$('iFile').value='';if(!f)return;if(f.size>5e6){$('iMap').innerHTML='<p class="note">That file is over 5 MB. Split it into smaller files.</p>';return}
+  const rows=parseCSV(await f.text());if(rows.length<2){$('iMap').innerHTML='<p class="note">That file has no rows to import.</p>';return}
+  const head=rows[0].map(h=>h.trim()),map={};for(const [k] of IMPF){const j=head.findIndex(h=>h.toLowerCase()===k.replace('_',' ')||h.toLowerCase()===k);map[k]=j>=0?j:head.findIndex(h=>GUESS[k].test(h))}
+  if(map.id>=0&&map.name===map.id)map.name=-1;
+  imp={head,rows:rows.slice(1,2001),map,file:f.name};impUI()});
+const STATIN=s=>{s=String(s||'').trim().toLowerCase();if(!s)return undefined;for(const [k,l] of Object.entries(STAT))if(s===k||s===l.toLowerCase())return k||null;if(/^(yes|y|own|have|in collection|owned)$/.test(s))return 'own';if(/wish|want/.test(s))return 'want';if(/pre/.test(s))return 'pre';if(/sold/.test(s))return 'sold';return 'bad'};
+function impMatch(r){const g=k=>imp.map[k]>=0?String(r[imp.map[k]]??'').trim():'';const id=g('id');if(id&&byId(id))return byId(id);const n=g('name').toLowerCase();if(!n)return null;return all().find(x=>x.n.toLowerCase()===n)||null}
+function impParse(){const out=[],errs=[];imp.rows.forEach((r,k)=>{const g=f=>imp.map[f]>=0?String(r[imp.map[f]]??'').trim():'';const x=impMatch(r);if(!x){errs.push(`Row ${k+2}: no figure matches "${g('id')||g('name')||'(blank)'}"`);return}
+  const pt={},num2=(f,key)=>{const v=g(f);if(!v)return;const n=parseFloat(v.replace(/[$,\s]/g,''));if(isFinite(n)&&n>=0)pt[key]=n;else errs.push(`Row ${k+2}: "${v}" isn't a number for ${f}`)};
+  const st=STATIN(g('status'));if(st==='bad')errs.push(`Row ${k+2}: unknown status "${g('status')}"`);else if(st!==undefined)pt.s=st;
+  num2('paid','paid');num2('value','val');num2('wish_target','target');
+  const cp=parseInt(g('copies'),10);if(cp>1)pt.copies=Array.from({length:Math.min(cp,99)-1},()=>({}));
+  const d=g('bought_on');if(d){const dd=/^\d{4}-\d{2}-\d{2}$/.test(d)?d:(()=>{const t=Date.parse(d);return isFinite(t)?new Date(t).toISOString().slice(0,10):null})();if(dd)pt.date=dd;else errs.push(`Row ${k+2}: can't read the date "${d}"`)}
+  for(const [f,key,max] of [['condition','cond',40],['bought_from','shop',80],['stored_in','spot',80],['notes','notes',2000]]){const v=g(f);if(v)pt[key]=v.slice(0,max)}
+  if(pt.s===undefined&&(pt.paid!=null||pt.date))pt.s='own';
+  out.push({x,pt,dup:out.some(o=>o.x.id===x.id)})});return{out,errs}}
+function impUI(){
+  if(!imp){$('iMap').innerHTML='';return}
+  const {out,errs}=impParse();
+  $('iMap').innerHTML=`<p class="note">${esc(imp.file)}: ${imp.rows.length} rows. Match your columns:</p><div class="imap">${IMPF.map(([k,l])=>`<label class="fl">${esc(l)}<select class="inp" data-imap="${k}"><option value="-1">— not in file —</option>${imp.head.map((h,j)=>`<option value="${j}"${imp.map[k]===j?' selected':''}>${esc(h||'Column '+(j+1))}</option>`).join('')}</select></label>`).join('')}</div>
+  <p><b>${out.length}</b> rows match a figure${out.filter(o=>o.dup).length?`, ${out.filter(o=>o.dup).length} are repeats of the same figure (the last one wins)`:''}, ${out.filter(o=>HAVE.has(it(o.x.id).s)).length} are already in your vault.</p>
+  <ul class="mini">${out.slice(0,8).map(o=>mini(o.x,esc([STAT[o.pt.s??it(o.x.id).s??'']||'',o.pt.paid!=null?money2(o.pt.paid):''].filter(Boolean).join(' · ')))).join('')}</ul>
+  ${errs.length?`<details class="trace" open><summary>${errs.length} problem${errs.length===1?'':'s'} (these rows are skipped)</summary><pre>${esc(errs.slice(0,50).join('\n'))}${errs.length>50?'\n…':''}</pre></details>`:''}
+  <div class="pacts"><button class="pbtn gold" id="iMerge"${out.length?'':' disabled'}>MERGE INTO MY VAULT</button><button class="pbtn" id="iReplace"${out.length?'':' disabled'}>REPLACE MY VAULT</button><button class="pbtn" id="iCancel">CANCEL</button></div>
+  <p class="note">Merge updates only the fields in the file and keeps everything else. Replace clears your current records first. Either way, UNDO works right after.</p>`;
+}
+$('iMap').addEventListener('change',e=>{const s2=e.target.closest('[data-imap]');if(!s2)return;imp.map[s2.dataset.imap]=+s2.value;impUI()});
+$('iMap').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='iCancel'){imp=null;return impUI()}
+  const {out}=impParse();if(!out.length)return;
+  if(b.id==='iReplace'&&!confirm(`Replace your whole vault with ${out.length} figures from this file? Your current figure records are cleared (shelves and settings stay).`))return;
+  snap(b.id==='iReplace'?'Vault replaced from CSV':'CSV merged');
+  if(b.id==='iReplace')state.items={};
+  for(const o of out)upd(o.x.id,o.pt);
+  toast('IMPORT DONE',out.length+' figures');imp=null;impUI();render()});
 
 /* List or grid view for the collection */
 let grid=false;try{grid=localStorage.getItem('capsule-vault-grid')==='1'}catch(e){}

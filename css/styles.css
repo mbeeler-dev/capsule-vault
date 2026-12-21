@@ -591,3 +591,25 @@ table.cmp{border-collapse:separate;border-spacing:0;width:100%;min-width:420px}
 .port .dots{position:absolute;top:10px;left:0;right:0;display:flex;justify-content:center;gap:6px;pointer-events:none}
 .dots i{width:7px;height:7px;border-radius:50%;background:rgb(255 255 255/.4)}.dots i.on{background:#fff}
 .owned{color:var(--up)}
+/* Trade calculator, spending, import */
+.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tside{padding:14px}.tside .sec{margin-bottom:8px}.tside .fl{margin-top:10px}
+.tlist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.tlist li{display:grid;grid-template-columns:44px minmax(0,1fr) 92px 40px;gap:8px;align-items:center}
+.tlist .th{width:44px;height:44px;grid-row:auto}.tlist .th svg{width:34px;height:34px}
+.tlist .nm,.tlist .meta{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tlist .x{min-width:40px}
+.ttot{margin-top:10px;font-weight:700}
+.tsum{padding:14px;margin-top:12px}
+.tbal{display:flex;justify-content:space-between;gap:10px}
+.tbar{position:relative;height:10px;border-radius:99px;margin-top:10px;background:linear-gradient(90deg,var(--dn),var(--line) 50%,var(--up))}
+.tbar i{position:absolute;top:-5px;width:6px;height:20px;border-radius:3px;background:var(--ink);translate:-50% 0}
+.thist{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.thist .meta{display:block}
+.hbar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5em;gap:10px;align-items:center;padding:5px 0}
+.hbar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .prog{margin:0;height:10px;border-radius:99px;overflow:hidden}
+.hbar em{font-style:normal;text-align:right;color:var(--mut)}
+.classic .hbar{font-size:14px}
+.imap{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:8px 0}
+@media(max-width:700px){.tgrid{grid-template-columns:minmax(0,1fr)}}
