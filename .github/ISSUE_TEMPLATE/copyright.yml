@@ -1,0 +1,37 @@
+name: Copyright notice
+description: Report content on Capsule Vault that you believe infringes your copyright.
+title: "Copyright notice: "
+labels: ["copyright"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request is **public**. Don't include your home address, phone number or email. If we need those, say so and we'll arrange a private way to receive them.
+  - type: input
+    id: work
+    attributes:
+      label: Your copyrighted work
+      description: What it is, and a link to the original if there is one.
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Where it appears on Capsule Vault
+      description: The exact page or photo link.
+      placeholder: https://getcapsulevault.com/#sc-...
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+  - type: checkboxes
+    id: statements
+    attributes:
+      label: Statements
+      options:
+        - label: I believe in good faith that this use isn't authorized by the copyright owner, its agent or the law.
+          required: true
+        - label: The information in this notice is accurate, and I am the copyright owner or authorized to act for the owner.
+          required: true

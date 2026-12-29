@@ -48,6 +48,7 @@ const fresh=()=>({items:{},custom:[]});
 const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(typeof o._t==='string')s._t=o._t.slice(0,40);if(o.photoPref==='catalog')s.photoPref='catalog';if(o.scanned)s.scanned=1;if(Array.isArray(o.kits))s.kits=o.kits.filter(k=>k&&typeof k.id==='string').slice(-500);if(typeof o.backedUp==='string')s.backedUp=o.backedUp.slice(0,10);if(Array.isArray(o.trades))s.trades=o.trades.filter(t=>t&&typeof t.id==='string').slice(-200);if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal),budget:num(o.dash.budget)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
 let state=fresh();
 try{const r=localStorage.getItem(KEY);if(r)state=norm(JSON.parse(r))}catch(e){}
+let wiping=false;
 let view='all',year=null,cur=null,ref=null,assets=null,writing=false,again=false,saveT=null;
 const all=()=>CAT.concat(CAT2,TPC,state.custom.map(c=>({id:c.id,no:'',n:c.n,d:c.d||'',t:'C',s:''})));
 const it=id=>state.items[id]||{};
@@ -86,6 +87,7 @@ function persist(){
 }
 async function flush(){
   if(!ref)return;
+  if(wiping)return;
   if(writing){again=true;return}
   writing=true;
   try{
@@ -352,7 +354,7 @@ function render(){
     $('catNote').textContent=scr==='col'?CATNOTE[line]||'':view==='pre'?preSummary(L):'';
   }
   if(scr==='home')home(L);
-  if(scr==='prof'){badges(L,A);dashCfgUI()}
+  if(scr==='prof'){badges(L,A);dashCfgUI();delUI()}
   const sv=view==='shelf',av=view==='ai',cv=view==='chars',mv=view==='cmp',tv2=view==='trade',yv=view==='money',tmv=view==='time',kv2=view==='kit',panel=sv||av||cv||mv||tv2||yv||tmv||kv2;$('vKit').classList.toggle('hide',!kv2);
   $('vTrade').classList.toggle('hide',!tv2);$('vMoney').classList.toggle('hide',!yv);$('vTime').classList.toggle('hide',!tmv);
   $('list').classList.toggle('hide',panel);$('vShelf').classList.toggle('hide',!sv);$('vAi').classList.toggle('hide',!av);$('vChars').classList.toggle('hide',!cv);$('vCmp').classList.toggle('hide',!mv);$('fbox').classList.toggle('hide',panel);
@@ -1274,6 +1276,27 @@ $('admLoad').addEventListener('click',async()=>{if(!isAdmin)return;const {data,e
   $('admList').innerHTML=(data||[]).length?data.map(c=>`<li class="win kit"><div><b>${esc(c.figure_name||c.figure_id||'New figure')}</b> <span class="kst">${esc(c.status)}</span><span class="meta">${esc(c.kind)} · ${esc(String(c.created_at).slice(0,10))}</span><span>${esc(c.details)}</span>${c.evidence?`<a href="${esc(c.evidence)}" target="_blank" rel="noopener noreferrer">Evidence</a>`:''}${c.review_note?`<span class="meta">Note: ${esc(c.review_note)}</span>`:''}</div>${c.status==='open'?`<div class="pacts" style="margin:0"><button class="pbtn" data-cfx="${c.id}:accepted">ACCEPT</button><button class="pbtn" data-cfx="${c.id}:rejected">REJECT</button></div>`:''}</li>`).join(''):emptyLi('No suggestions yet.')});
 $('admList').addEventListener('click',async e=>{const b=e.target.closest('[data-cfx]');if(!b)return;const [id,st]=b.dataset.cfx.split(':');const note=prompt(st==='accepted'?'Note (what you changed in the catalog):':'Reason for rejecting:')||null;
   const {error}=await sb.from('corrections').update({status:st,review_note:note,reviewed_at:new Date().toISOString(),reviewed_by:myUid}).eq('id',id);if(error)return toast('ERROR',error.message);$('admLoad').click()});
+
+/* ---------- Delete my data ---------- */
+function delUI(){$('delInfo').textContent=myUid?`This permanently deletes your saved collection, your public showcase and your uploaded photos, then clears this device and signs you out. Your account ID is ${myUid}. To also remove your sign-in email afterwards, send a privacy request with that ID (see the Privacy page).`:'You are not signed in, so your collection only lives on this device. This clears it from this browser. Download a backup first if you might want it back.'}
+$('delGo').addEventListener('click',async()=>{
+  if($('delIn').value.trim().toUpperCase()!=='DELETE'){$('delMsg').textContent='Type DELETE in the box first.';return $('delIn').focus()}
+  $('delGo').disabled=true;$('delMsg').textContent='Deleting...';wiping=true;clearTimeout(saveT);
+  try{
+    if(sb&&myUid){
+      // Every photo this account uploaded lives in its own folder; also catch any listed in the collection.
+      const paths=new Set(Object.values(state.items).map(i=>i&&i.photo).filter(okId));
+      try{const {data}=await sb.storage.from('photos').list(myUid,{limit:1000});for(const f of data||[])paths.add(myUid+'/'+f.name)}catch(e){}
+      const mine=[...paths].filter(p=>p.startsWith(myUid+'/'));
+      for(let k=0;k<mine.length;k+=100){const {error}=await sb.storage.from('photos').remove(mine.slice(k,k+100));if(error)throw error}
+      let r=await sb.from('showcases').delete().eq('user_id',myUid);if(r.error)throw r.error;
+      r=await sb.from('vaults').delete().eq('user_id',myUid);if(r.error)throw r.error;
+      await sb.auth.signOut();
+    }
+    for(const k of Object.keys(localStorage))if(k.startsWith('capsule-vault'))localStorage.removeItem(k);
+    $('delMsg').textContent='Done. Your data is deleted.';setTimeout(()=>location.replace(location.pathname),900);
+  }catch(e){wiping=false;$('delGo').disabled=false;$('delMsg').textContent="Something didn't delete ("+(e.message||e)+"). Nothing on this device was cleared. Check your connection and try again."}
+});
 
 /* List or grid view for the collection */
 let grid=false;try{grid=localStorage.getItem('capsule-vault-grid')==='1'}catch(e){}

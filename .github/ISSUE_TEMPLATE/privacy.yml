@@ -1,0 +1,30 @@
+name: Privacy or account request
+description: Ask to remove your sign-in email, or another privacy request.
+title: "Privacy request: "
+labels: ["privacy"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request is **public. Never post your email address here.** Your account ID is enough. You'll find it in Capsule Vault under **Profile → Delete my data**. To erase your collection, showcase and photos, use that button first; it works right away. To protect accounts, we only remove a sign-in email after that account's data has been deleted with the button.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What do you need?
+      options:
+        - Remove my sign-in email (after using Delete my data)
+        - A copy of what you store about me
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: account
+    attributes:
+      label: Account ID
+      placeholder: 00000000-0000-0000-0000-000000000000
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
