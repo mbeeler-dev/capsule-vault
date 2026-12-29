@@ -1,8 +1,7 @@
 // Capsule Vault service worker: lets the installed app open offline.
 // Pages and scripts load from the network first (so updates arrive right away) and fall back to the cache offline.
-// It never caches Supabase requests, so account data and private actions always go to the server.
-const SHELL='cvm-shell-v3',LIBS='cvm-libs-v1';
-const FILES=['/','/index.html','/css/styles.css','/js/app.js','/js/catalog.js','/js/thirdparty.js','/js/lines.js','/js/catalog-images.js','/js/vendor/qrcode.js','/js/config.js','/js/vendor/supabase.js','/css/fonts.css','/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png','/icons/favicon-32.png','/icons/apple-touch-icon.png'];
+const SHELL='cvm-shell-v4',LIBS='cvm-libs-v1';
+const FILES=['/','/index.html','/css/styles.css','/js/app.js','/js/catalog.js','/js/thirdparty.js','/js/lines.js','/js/catalog-images.js','/js/vendor/qrcode.js','/js/config.js','/css/fonts.css','/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png','/icons/favicon-32.png','/icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('cvm-')&&k!==SHELL&&k!==LIBS).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{

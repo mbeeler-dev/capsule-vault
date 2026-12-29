@@ -1,30 +1,22 @@
-name: Privacy or account request
-description: Ask to remove your sign-in email, or another privacy request.
+name: Privacy request
+description: Ask a privacy question, or have information from an old sign-in erased.
 title: "Privacy request: "
 labels: ["privacy"]
 body:
   - type: markdown
     attributes:
       value: |
-        This request is **public. Never post your email address here.** Your account ID is enough. You'll find it in Capsule Vault under **Profile → Delete my data**. To erase your collection, showcase and photos, use that button first; it works right away. To protect accounts, we only remove a sign-in email after that account's data has been deleted with the button.
+        This request is **public. Never post your email address here.** Capsule Vault no longer has accounts, and your collection is saved only in your own browser. To erase it, use **Profile → Delete my data**.
   - type: dropdown
     id: kind
     attributes:
       label: What do you need?
       options:
-        - Remove my sign-in email (after using Delete my data)
-        - A copy of what you store about me
+        - I signed in before December 28, 2026 and want my information erased
         - Something else
-    validations:
-      required: true
-  - type: input
-    id: account
-    attributes:
-      label: Account ID
-      placeholder: 00000000-0000-0000-0000-000000000000
     validations:
       required: true
   - type: textarea
     id: details
     attributes:
-      label: Anything else
+      label: Details

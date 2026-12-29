@@ -42,7 +42,7 @@ const fd=d=>{if(!d)return'';const[y,m]=d.split('-');return (MON[+m-1]||'')+' '+y
 const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>=0?n:null};
 const stars=n=>n?'★'.repeat(n)+'☆'.repeat(4-n):'';
 // A photo is stored as a path in the 'photos' bucket: "<user id>/<file>.jpg"
-const okId=v=>typeof v==='string'&&/^[0-9a-f-]{36}\/[\w.-]{1,80}$/.test(v);
+const okId=v=>!!sb&&typeof v==='string'&&/^[0-9a-f-]{36}\/[\w.-]{1,80}$/.test(v);
 const photoUrl=p=>sb?sb.storage.from('photos').getPublicUrl(p).data.publicUrl:'';
 const fresh=()=>({items:{},custom:[]});
 const norm=o=>{const s=fresh();if(o&&typeof o==='object'){if(o.items&&typeof o.items==='object'){s.items=o.items;for(const i of Object.values(s.items)){if(!i||typeof i!=='object')continue;if(i.qty>1&&!Array.isArray(i.copies)){i.copies=Array.from({length:Math.min(i.qty,999)-1},()=>({}))}delete i.qty;if(i.copies&&!Array.isArray(i.copies))delete i.copies}}if(typeof o._t==='string')s._t=o._t.slice(0,40);if(o.photoPref==='catalog')s.photoPref='catalog';if(o.scanned)s.scanned=1;if(Array.isArray(o.kits))s.kits=o.kits.filter(k=>k&&typeof k.id==='string').slice(-500);if(typeof o.backedUp==='string')s.backedUp=o.backedUp.slice(0,10);if(Array.isArray(o.trades))s.trades=o.trades.filter(t=>t&&typeof t.id==='string').slice(-200);if(Array.isArray(o.shelves))s.shelves=o.shelves.filter(z=>z&&typeof z.id==='string'&&typeof z.n==='string').slice(0,50).map(z=>({id:z.id,n:z.n.slice(0,40),ids:Array.isArray(z.ids)?z.ids.filter(q=>typeof q==='string'):[]}));if(o.dash&&typeof o.dash==='object')s.dash={hide:Array.isArray(o.dash.hide)?o.dash.hide.filter(k=>typeof k==='string'):[],goal:num(o.dash.goal),budget:num(o.dash.budget)};if(Array.isArray(o.custom))s.custom=o.custom.filter(c=>c&&c.id&&c.n);if(Array.isArray(o.badges))s.badges=o.badges.filter(b=>typeof b==='string');if(o.sc&&typeof o.sc==='object')s.sc={on:!!o.sc.on,name:String(o.sc.name||'').slice(0,40),vals:!!o.sc.vals}}return s};
@@ -167,7 +167,7 @@ async function route(){
   window.scrollTo(0,0);
   const uid=m[1];
   $('spName').textContent='SHOWCASE';$('spSub').textContent='Loading...';$('spSum').textContent='';$('spShelf').innerHTML='';
-  if(!sb){$('spSub').textContent='Showcases need the cloud setup from the README.';return}
+  if(!sb){$('spSub').textContent='Public showcases are no longer available.';return}
   try{
     // Anyone can read showcases (the database rule allows it), signed in or not.
     const {data:row,error}=await sb.from('showcases').select('data').eq('user_id',uid).maybeSingle();
@@ -458,7 +458,7 @@ function fill(){
   $('eL').href='https://www.ebay.com/sch/i.html?_nkw='+qn;
   $('eB').href='https://www.ebay.com/sch/i.html?_nkw='+qn+'&LH_Sold=1&LH_Complete=1';
   $('eUp').classList.toggle('hide',!assets);$('eRm').classList.toggle('hide',!assets||!okId(i.photo));
-  if(!assets)$('eUpMsg').textContent=sb?'Sign in to upload photos.':'Photo uploads need the cloud setup from the README.';else $('eUpMsg').textContent='';
+  if(!assets)$('eUpMsg').textContent='';else $('eUpMsg').textContent='';
   // Quick actions
   $('eStat').value=i.s||'';
   $('eFav').setAttribute('aria-pressed',String(!!i.fav));$('eCmp').setAttribute('aria-pressed',String(cmpIds.includes(cur)));
@@ -582,7 +582,7 @@ $('eLogB').addEventListener('click',()=>{const v=num($('eLog').value);if(v==null
 $('eHist').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;snap('Price entry deleted');const h=(it(cur).hist||[]).slice();h.splice(+b.dataset.k,1);upd(cur,{hist:h});fill()});
 $('eDone').addEventListener('click',close);$('eX').addEventListener('click',close);
 $('scrim').addEventListener('click',e=>{if(e.target===$('scrim'))close()});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('zoom').classList.contains('show'))return closeZoom();if($('wrap').classList.contains('show'))return $('wrap').classList.remove('show');if(cur)close();else{closeWish();$('auth').classList.remove('show')}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('zoom').classList.contains('show'))return closeZoom();if($('wrap').classList.contains('show'))return $('wrap').classList.remove('show');if(cur)close();else{closeWish();}});
 $('eDel').addEventListener('click',()=>{snap('Entry deleted');state.custom=state.custom.filter(c=>c.id!==cur);delete state.items[cur];persist();close()});
 
 // Photos go to Supabase Storage under the user's own folder (the storage rule only allows that folder).
@@ -1253,32 +1253,8 @@ $('kAdd').addEventListener('click',()=>{const an=$('kA').value.trim().slice(0,14
 $('kitList').addEventListener('click',e=>{const b=e.target.closest('[data-krm]');if(!b)return;snap('Test deleted');state.kits=(state.kits||[]).filter(k=>k.id!==b.dataset.krm);persist();kitView()});
 $('kQ').addEventListener('input',kitView);
 
-/* ---------- Community catalog corrections ----------
-   Suggestions go to a Supabase table that signed-in users can only add to. Nothing changes the
-   catalog until an admin reviews it and the change is committed to the catalog files. */
-function openFix(id){kitList();const x=id?byId(id):null;$('fxFig').value=x?x.n:'';$('fxTxt').value='';$('fxUrl').value='';$('fxMsg').textContent=sb?(myUid?'':'Sign in to send a suggestion, so we can follow up if needed.'):'Suggestions need the cloud setup.';$('fixS').classList.add('show')}
-$('eFix').addEventListener('click',()=>openFix(cur));
-$('fxX').addEventListener('click',()=>$('fixS').classList.remove('show'));
-$('fixS').addEventListener('click',e=>{if(e.target===$('fixS'))$('fixS').classList.remove('show')});
-$('fxGo').addEventListener('click',async()=>{
-  if(!sb||!myUid){$('fxMsg').textContent='Sign in first, then send it.';return}
-  const txt=$('fxTxt').value.trim(),url=$('fxUrl').value.trim();if(txt.length<5){$('fxMsg').textContent='Add a few words about what should change.';return}
-  if(url){try{const u=new URL(url);if(!/^https?:$/.test(u.protocol))throw 0}catch(e){$('fxMsg').textContent="That evidence link doesn't look right.";return}}
-  const f=figByName($('fxFig').value);$('fxGo').disabled=true;$('fxMsg').textContent='Sending...';
-  const {error}=await sb.from('corrections').insert({user_id:myUid,figure_id:f?f.id:null,figure_name:$('fxFig').value.trim().slice(0,140)||null,kind:$('fxType').value,details:txt.slice(0,2000),evidence:url.slice(0,500)||null});
-  $('fxGo').disabled=false;
-  $('fxMsg').textContent=error?(/relation|does not exist|schema cache/i.test(error.message)?"The corrections inbox isn't set up yet. Your suggestion wasn't sent.":"Couldn't send it: "+error.message):'Thanks! It will be reviewed before anything changes.';
-  if(!error){$('fxTxt').value='';$('fxUrl').value=''}});
-let isAdmin=false;
-async function checkAdmin(){isAdmin=false;$('admBox').classList.add('hide');if(!sb||!myUid)return;try{const {data,error}=await sb.from('admins').select('user_id').eq('user_id',myUid).maybeSingle();isAdmin=!error&&!!data;$('admBox').classList.toggle('hide',!isAdmin)}catch(e){}}
-$('admLoad').addEventListener('click',async()=>{if(!isAdmin)return;const {data,error}=await sb.from('corrections').select('*').order('created_at',{ascending:false}).limit(100);
-  if(error){$('admList').innerHTML=emptyLi("Couldn't load: "+error.message);return}
-  $('admList').innerHTML=(data||[]).length?data.map(c=>`<li class="win kit"><div><b>${esc(c.figure_name||c.figure_id||'New figure')}</b> <span class="kst">${esc(c.status)}</span><span class="meta">${esc(c.kind)} · ${esc(String(c.created_at).slice(0,10))}</span><span>${esc(c.details)}</span>${c.evidence?`<a href="${esc(c.evidence)}" target="_blank" rel="noopener noreferrer">Evidence</a>`:''}${c.review_note?`<span class="meta">Note: ${esc(c.review_note)}</span>`:''}</div>${c.status==='open'?`<div class="pacts" style="margin:0"><button class="pbtn" data-cfx="${c.id}:accepted">ACCEPT</button><button class="pbtn" data-cfx="${c.id}:rejected">REJECT</button></div>`:''}</li>`).join(''):emptyLi('No suggestions yet.')});
-$('admList').addEventListener('click',async e=>{const b=e.target.closest('[data-cfx]');if(!b)return;const [id,st]=b.dataset.cfx.split(':');const note=prompt(st==='accepted'?'Note (what you changed in the catalog):':'Reason for rejecting:')||null;
-  const {error}=await sb.from('corrections').update({status:st,review_note:note,reviewed_at:new Date().toISOString(),reviewed_by:myUid}).eq('id',id);if(error)return toast('ERROR',error.message);$('admLoad').click()});
-
 /* ---------- Delete my data ---------- */
-function delUI(){$('delInfo').textContent=myUid?`This permanently deletes your saved collection, your public showcase and your uploaded photos, then clears this device and signs you out. Your account ID is ${myUid}. To also remove your sign-in email afterwards, send a privacy request with that ID (see the Privacy page).`:'You are not signed in, so your collection only lives on this device. This clears it from this browser. Download a backup first if you might want it back.'}
+function delUI(){$('delInfo').textContent=myUid?`This permanently deletes your saved collection, your public showcase and your uploaded photos, then clears this device and signs you out. Your account ID is ${myUid}. To also remove your sign-in email afterwards, send a privacy request with that ID (see the Privacy page).`:'Your collection only lives on this device. This clears it from this browser. Download a backup first if you might want it back.'}
 $('delGo').addEventListener('click',async()=>{
   if($('delIn').value.trim().toUpperCase()!=='DELETE'){$('delMsg').textContent='Type DELETE in the box first.';return $('delIn').focus()}
   $('delGo').disabled=true;$('delMsg').textContent='Deleting...';wiping=true;clearTimeout(saveT);
@@ -1313,7 +1289,7 @@ $('snFile').addEventListener('change',async()=>{
   if(!/^image\//.test(f.type)){$('snMsg').textContent="That file isn't a photo.";return}
   try{snBlob=await shrink(f)||f}catch(e){snBlob=f}
   const u=URL.createObjectURL(snBlob);$('snPrev').innerHTML=`<img src="${esc(u)}" alt="Your photo">`;
-  $('snMsg').textContent=assets?'Now search for the figure below and tap it to save this photo to it.':'Now search for the figure below. Sign in to save the photo to it; without an account only the figure opens.';
+  $('snMsg').textContent=assets?'Now search for the figure below and tap it to save this photo to it.':'Now search for the figure below. Your photo stays on your phone and isn\'t uploaded or saved.';
   // If the photo shows a barcode and this browser can read barcodes, use it.
   if('BarcodeDetector' in window){try{const bd=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});const bmp=await createImageBitmap(f);const r=await bd.detect(bmp);if(r[0]&&r[0].rawValue){$('snBar').value=r[0].rawValue;return barLookup(r[0].rawValue)}}catch(e){}}
   $('snQ').focus();
@@ -1353,73 +1329,11 @@ function resetScan(msg){$('snPrev').innerHTML='<svg viewBox="0 0 24 24" aria-hid
 /* ---------- Install as an app (PWA) ---------- */
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});
 
+route();  // before setScr, which clears the hash
 {const h=location.hash.slice(1);if(SCR[h]&&!/^sc-/.test(h))scr='';setScr(SCR[h]?h:'home');
  const fm=/^fig-(.+)$/.exec(h);if(fm){const id=decodeURIComponent(fm[1]);if(byId(id))open(id)}}
-route();
 
-/* ---------- Accounts (Supabase Auth, email magic link) ---------- */
-function authUI(email){
-  $('authBtn').classList.toggle('hide',!sb);
-  $('authBtn').textContent=myUid?'SIGN OUT':'SIGN IN';
-  $('who').textContent=myUid?(email||'Signed in'):'Not signed in';
-  const ini=myUid&&email?email[0].toUpperCase():'';
-  $('pAv').textContent=ini||'?';$('abMeT').textContent=myUid?ini||'ME':'SIGN IN';$('abMe').classList.toggle('on',!!myUid);
-}
-async function loadVault(){
-  setSync('Loading your vault...');
-  const {data,error}=await sb.from('vaults').select('data,updated_at').eq('user_id',myUid).maybeSingle();
-  if(error){setSync("Can't reach your account right now. Changes are saved on this device.");return}
-  const remote=data&&data.data?norm(data.data):null;
-  const remoteHas=remote&&(Object.keys(remote.items).length||remote.custom.length);
-  const localHas=Object.keys(state.items).length||state.custom.length;
-  // Don't let the account copy overwrite newer changes made on this device that never reached the cloud.
-  let localDirty=false;try{localDirty=localStorage.getItem(DIRTY)==='1'}catch(e){}
-  const remoteT=(remote&&remote._t)||(data&&data.updated_at)||'';
-  if(remoteHas&&localDirty&&localHas&&(state._t||'')>remoteT){await flush();setSync('Kept the newer changes from this device and synced them to your account.');return}
-  if(remoteHas){state=remote;try{localStorage.setItem(KEY,JSON.stringify(state));localStorage.removeItem(DIRTY)}catch(e){}dirty=false;render();if(cur)fill()}
-  else if(localHas){await flush()}  // first sign-in: upload what was tracked on this device
-  setSync('Synced to your account. Open it on any device.');
-}
-async function onAuth(session){
-  const uid=session&&session.user?session.user.id:null,email=session&&session.user?session.user.email:'';
-  if(uid===myUid){authUI(email);return}
-  const wasSignedIn=!!myUid;
-  myUid=uid;ref=uid?{uid}:null;assets=!!uid;
-  authUI(email);
-  aiAvail();if(view==='shelf')scPanel();if(cur)fill();checkAdmin();
-  if(!uid){
-    if(wasSignedIn){state=fresh();try{localStorage.removeItem(KEY)}catch(e){}render()}  // don't leave a private vault on a shared device
-    setSync(sb?'Saved on this device. Sign in to sync across devices.':'Saved on this device.');
-    return;
-  }
-  await loadVault();
-}
-$('authBtn').addEventListener('click',async()=>{
-  if(!sb)return;
-  if(myUid){if(dirty)await flush();await sb.auth.signOut();return}
-  $('aMsg').textContent='';$('auth').classList.add('show');setTimeout(()=>$('aEmail').focus(),30);
-});
-const closeAuth=()=>$('auth').classList.remove('show');
-$('aX').addEventListener('click',closeAuth);
-$('auth').addEventListener('click',e=>{if(e.target===$('auth'))closeAuth()});
-async function sendLink(){
-  const email=$('aEmail').value.trim();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){$('aMsg').textContent='Enter a valid email address.';return}
-  $('aGo').disabled=true;$('aMsg').textContent='Sending...';
-  const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:SITE}});
-  $('aGo').disabled=false;
-  $('aMsg').textContent=error?"Couldn't send the link: "+error.message:'Check your inbox for a sign-in link from Capsule Vault. You can close this window.';
-}
-$('aGo').addEventListener('click',sendLink);
-$('aEmail').addEventListener('keydown',e=>{if(e.key==='Enter')sendLink()});
-
-// When you come back to the tab, pull in changes made on your other devices.
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&myUid&&!dirty&&!writing)loadVault()});
-
-aiAvail();authUI('');
-if(sb){
-  // Supabase recommends not awaiting other Supabase calls inside this callback, so hand off with setTimeout.
-  sb.auth.onAuthStateChange((event,session)=>{setTimeout(()=>onAuth(session),0)});
-}else{
-  setSync('Saved on this device. Add your Supabase keys in js/config.js to turn on accounts and sync.');
-}
+// No accounts: everything stays in this browser. Clear any sign-in left over from before accounts were removed.
+for(const k of Object.keys(localStorage))if(/^sb-.*-auth-token/.test(k))localStorage.removeItem(k);
+aiAvail();
+setSync('Saved only on this device. Download a backup now and then so you never lose it.');

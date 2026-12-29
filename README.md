@@ -23,6 +23,8 @@ Browser (index.html + js/app.js)
 | `supabase/schema.sql` | Tables and security rules |
 | `supabase/functions/ai/index.ts` | The AI server function |
 
+> **Accounts are currently off** (removed December 28, 2026). The live site runs in local-only mode; the Supabase steps below are kept for reference.
+
 The site works with **no setup at all** in local-only mode: open `index.html` through any local web server and it saves on that device. Accounts, sync, photos, showcases and the AI Lab turn on once Supabase is connected.
 
 ## Setup checklist
