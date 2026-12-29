@@ -1,5 +1,5 @@
 name: Privacy request
-description: Ask a privacy question, or have information from an old sign-in erased.
+description: Ask a privacy question about Capsule Vault.
 title: "Privacy request: "
 labels: ["privacy"]
 body:
@@ -12,7 +12,7 @@ body:
     attributes:
       label: What do you need?
       options:
-        - I signed in before December 28, 2026 and want my information erased
+        - I signed in before December 28, 2026 and have a question
         - Something else
     validations:
       required: true
