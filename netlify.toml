@@ -13,3 +13,9 @@
   for = "/sw.js"
   [headers.values]
     Cache-Control = "no-cache"
+
+# The old /app copy was retired; send visitors to the main site.
+[[redirects]]
+  from = "/app/*"
+  to = "/"
+  status = 301
